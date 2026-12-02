@@ -80,7 +80,20 @@
           <dd class="col-7">{{ sale.customer.name if sale.customer else '—' }}</dd>
 
           <dt class="col-5 text-muted">Pagamento</dt>
-          <dd class="col-7">{{ sale.payment_label }}</dd>
+          <dd class="col-7">{{ sale.payment_label }}
+            {% if sale.payment_method == 'combinado' %}
+            <ul class="list-unstyled small mb-0 mt-1">
+              {% for e in sale.payment_entries_list %}
+              <li class="d-flex justify-content-between gap-3">
+                <span>{{ sale.PGTO_LABELS.get(e.get('method'), e.get('method')) }}</span>
+                <span class="fw-semibold">R$ {{ '%.2f'|format((e.get('amount') or 0)|float) }}</span>
+              </li>
+              {% else %}
+              <li class="text-muted">Formas não registradas</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </dd>
 
           {% if sale.amount_paid %}
           <dt class="col-5 text-muted">Valor pago</dt>
