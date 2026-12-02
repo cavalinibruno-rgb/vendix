@@ -480,6 +480,7 @@ def index():
         if filtro_pagamento:
             q_busca = q_busca.filter(_cond_pagamento())
         sales = q_busca.all() if num is not None else []
+        q_total = None
     else:
         q_periodo = Sale.query.filter(
             Sale.tenant_id == tid(),
@@ -492,6 +493,7 @@ def index():
         if filtro_pagamento:
             q_periodo = q_periodo.filter(_cond_pagamento())
         sales = q_periodo.order_by(Sale.created_at.desc()).limit(limite).all()
+        q_total = q_periodo                       # contagem e total do período inteiro (sem o limite da lista)
 
     # Com filtro de pagamento, venda combinada entra só com a parte paga nessa forma
     # (mesma regra do fechamento de caixa).
@@ -502,9 +504,19 @@ def index():
                 return sum(float(e.get('amount', 0) or 0) for e in v.payment_entries_list
                            if _METODO_CAT.get(e.get('method')) == filtro_pagamento)
             return v.total
-        total_periodo = sum(_parte(s) for s in sales)
+        if q_total is None:
+            total_periodo = sum(_parte(s) for s in sales)
+        else:
+            from sqlalchemy import func
+            total_periodo = float(q_total.filter(Sale.payment_method != 'combinado')
+                                  .with_entities(func.coalesce(func.sum(Sale.total), 0.0)).scalar() or 0)
+            total_periodo += sum(_parte(s) for s in q_total.filter(Sale.payment_method == 'combinado').all())
+    elif q_total is not None:
+        from sqlalchemy import func
+        total_periodo = float(q_total.with_entities(func.coalesce(func.sum(Sale.total), 0.0)).scalar() or 0)
     else:
         total_periodo = sum(s.total for s in sales)
+    qtd_periodo = q_total.count() if q_total is not None else len(sales)
     periodo_um_dia = (de_fil == ate_fil)
 
     return render_template('sales/index.html',
@@ -515,6 +527,7 @@ def index():
         hora_ate=hora_ate,
         periodo_um_dia=periodo_um_dia,
         total_periodo=total_periodo,
+        qtd_periodo=qtd_periodo,
         busca_pedido=busca_pedido,
         filtro_operador=filtro_operador,
         filtro_pagamento=filtro_pagamento,

@@ -9,10 +9,11 @@
       {% if busca_pedido %}
       Resultado da busca pelo pedido <strong>#{{ busca_pedido }}</strong>
       {% else %}
-      {{ sales|length }} venda(s)
+      {{ (sales|length) if modo_restrito else qtd_periodo }} venda(s)
       {% if periodo_um_dia %}em {{ de_fil.strftime('%d/%m/%Y') }}
       {% else %}de {{ de_fil.strftime('%d/%m/%Y') }} a {{ ate_fil.strftime('%d/%m/%Y') }}{% endif %}
-      {% if not modo_restrito %}<span class="ms-2">— Total: <strong class="text-success">R$ {{ '%.2f'|format(total_periodo) }}</strong></span>{% endif %}
+      {% if not modo_restrito %}<span class="ms-2">— Total: <strong class="text-success">R$ {{ '%.2f'|format(total_periodo) }}</strong></span>
+      {% if qtd_periodo > sales|length %}<div class="small text-muted mt-1">A lista mostra as {{ sales|length }} vendas mais recentes; a quantidade e o total acima são do período inteiro.</div>{% endif %}{% endif %}
       {% endif %}
       {% if modo_restrito %}<span class="badge bg-warning text-dark ms-2"><i class="bi bi-eye-slash me-1"></i>Modo operador</span>{% endif %}
     </p>
