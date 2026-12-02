@@ -376,6 +376,11 @@ body.moderno .sheet-x{display:flex;align-items:center;justify-content:center;wid
   background:var(--card2);border:1px solid var(--line);color:var(--txt);font-size:1.05rem;cursor:pointer;
   transition:transform .15s,background .15s;}
 body.moderno .sheet-x:active{transform:scale(.92);background:#272a3c;}
+/* iPhone: o topo do carrinho rola junto com o conteúdo (uma rolagem só) e a altura
+   usa dvh, que desconta a barra do Safari — antes o topo ficava escondido atrás dela */
+body.moderno .sheet{overflow-y:auto;-webkit-overflow-scrolling:touch;max-height:90vh;max-height:90dvh;
+  overscroll-behavior:contain;}
+body.moderno .sheet-body{flex:none;overflow:visible;padding-bottom:calc(18px + env(safe-area-inset-bottom));}
 @media (prefers-reduced-motion:reduce){body.moderno *{animation:none !important;transition:none !important;}}
 </style>
 </head>
