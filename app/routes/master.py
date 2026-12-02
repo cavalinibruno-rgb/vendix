@@ -745,11 +745,13 @@ def diag_caixa():
         return jsonify({'erro': 'caixa não encontrado nessa loja'}), 404
     corte = cx.closed_at or datetime.now()
 
+    forma = request.args.get('forma', 'dinheiro')      # dinheiro | pix | credito | debito
+
     def parte_dinheiro(s):
         if s.payment_method == 'combinado':
             return sum(float(e.get('amount', 0) or 0) for e in s.payment_entries_list
-                       if _METODO_CAT.get(e.get('method')) == 'dinheiro')
-        return s.total if _METODO_CAT.get(s.payment_method) == 'dinheiro' else 0.0
+                       if _METODO_CAT.get(e.get('method')) == forma)
+        return s.total if _METODO_CAT.get(s.payment_method) == forma else 0.0
 
     vendas = (Sale.query.filter(Sale.tenant_id == t.id, Sale.status == 'confirmed',
                                 Sale.created_at >= cx.opened_at, Sale.created_at <= corte)
@@ -775,6 +777,8 @@ def diag_caixa():
         linhas.append({'venda': s.sale_number or s.id, 'quando': str(s.created_at)[:19], 'total': s.total,
                        'parte_dinheiro': round(din, 2), 'forma': s.payment_method,
                        'operador': s.cashier_name, 'caixa_vinculado': s.cash_register_id,
+                       'itens': ', '.join(f'{i.quantity:g}x {i.product_name}' for i in s.items)[:160],
+                       'obs': s.notes,
                        'modo': s.delivery_mode, 'entregue_em': str(s.delivered_at)[:19] if s.delivered_at else None,
                        'origem': s.source, 'situacao': motivo})
     for g in grupos.values():
