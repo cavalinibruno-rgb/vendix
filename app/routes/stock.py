@@ -216,11 +216,21 @@ def entrada():
         return redirect(url_for('stock.index'))
 
     produto = Product.query.filter_by(id=product_id, tenant_id=tid()).first_or_404()
-    produto.stock_quantity += quantidade
+    from app.models.combo import ComboItem
+    if ComboItem.query.filter_by(combo_id=produto.id).first():
+        flash(f'"{produto.name}" é um combo: dê entrada nos produtos que o compõem.', 'warning')
+        return redirect(url_for('stock.index'))
+    # Pack/caixa não tem estoque próprio: a entrada vai para as unidades do produto pai
+    from app.estoque import alvo_estoque
+    alvo, mult = alvo_estoque(produto, tid())
+    quantidade = quantidade * mult
+    # Trava a linha: entrada ao mesmo tempo que uma venda não pode perder nenhuma das duas
+    produto = Product.query.filter_by(id=alvo.id, tenant_id=tid()).with_for_update().populate_existing().first()
+    produto.stock_quantity = (produto.stock_quantity or 0) + quantidade
 
     custo = request.form.get('custo', type=float)
     if custo is not None and custo >= 0:
-        produto.cost_price = custo
+        produto.cost_price = round(custo / mult, 4)   # custo do pack → custo por unidade
 
     from app.models.stock import StockMovement
     db.session.add(StockMovement(
@@ -241,7 +251,8 @@ def entrada():
 @login_required
 def ajustar(product_id):
     MOTIVOS_AJUSTE = {'Perda', 'Correção de estoque'}
-    produto      = Product.query.filter_by(id=product_id, tenant_id=tid()).first_or_404()
+    produto      = (Product.query.filter_by(id=product_id, tenant_id=tid())
+                    .with_for_update().populate_existing().first_or_404())
     operacao     = request.form.get('operacao')
     valor        = int(request.form.get('valor', 0) or 0)
     motivo_txt   = request.form.get('motivo', '').strip()
@@ -263,12 +274,16 @@ def ajustar(product_id):
         tipo = 'entrada'
     elif operacao == 'subtrair':
         produto.stock_quantity = max(0, produto.stock_quantity - valor)
+        valor = antes - produto.stock_quantity      # registra o que de fato saiu
         tipo = 'saida'
     elif operacao == 'definir':
         diff = valor - antes
         produto.stock_quantity = max(0, valor)
         tipo  = 'entrada' if diff >= 0 else 'saida'
-        valor = abs(diff) if diff != 0 else 0
+        valor = abs(produto.stock_quantity - antes)
+    else:
+        flash('Operação inválida.', 'danger')
+        return redirect(url_for('stock.index'))
 
     if valor != 0:
         from app.models.stock import StockMovement

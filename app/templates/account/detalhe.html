@@ -102,6 +102,7 @@
               <td>
                 <div class="small text-nowrap">{{ p.created_at.strftime('%d/%m/%Y %H:%M') }}</div>
                 {% if p.created_by_name %}<div class="text-muted" style="font-size:.75rem"><i class="bi bi-person me-1"></i>{{ p.created_by_name }}</div>{% endif %}
+                {% if p.payment_method %}<div class="text-muted" style="font-size:.75rem">{{ {'dinheiro':'Dinheiro','pix':'Pix','credito':'Crédito','debito':'Débito'}[p.payment_method] }}</div>{% endif %}
                 {% if p.notes %}<div class="text-muted" style="font-size:.75rem">{{ p.notes }}</div>{% endif %}
               </td>
               <td class="text-end text-success fw-semibold">R$ {{ '%.2f'|format(p.amount) }}</td>
@@ -135,9 +136,19 @@
                    onfocus="this.select()"
                    inputmode="decimal">
           </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Forma de pagamento</label>
+            <select name="payment_method" class="form-select" required>
+              <option value="dinheiro">Dinheiro</option>
+              <option value="pix">Pix</option>
+              <option value="credito">Cartão de crédito</option>
+              <option value="debito">Cartão de débito</option>
+            </select>
+            <div class="form-text">Entra no caixa aberto de quem está recebendo.</div>
+          </div>
           <div class="mb-0">
             <label class="form-label">Observação (opcional)</label>
-            <input type="text" name="notes" class="form-control" placeholder="Ex: Pix, dinheiro...">
+            <input type="text" name="notes" class="form-control" placeholder="Ex: pagou parte da conta">
           </div>
         </div>
         <div class="modal-footer">

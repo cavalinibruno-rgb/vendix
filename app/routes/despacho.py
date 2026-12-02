@@ -101,6 +101,8 @@ def alterar_forma_pagamento(sale_id):
 @login_required
 def despachar(sale_id):
     sale = Sale.query.filter_by(id=sale_id, tenant_id=tid()).first_or_404()
+    if sale.status != 'confirmed':
+        return jsonify({'ok': False, 'error': 'Esta entrega foi cancelada.'}), 400
     motoboy_id = request.form.get('motoboy_id', type=int)
 
     motoboy = Motoboy.query.filter_by(id=motoboy_id, tenant_id=tid()).first() if motoboy_id else None
@@ -141,7 +143,10 @@ def despachar(sale_id):
 @login_required
 def concluir(sale_id):
     sale = Sale.query.filter_by(id=sale_id, tenant_id=tid()).first_or_404()
-    sale.delivered_at = datetime.now()
+    if sale.status != 'confirmed':
+        return jsonify({'ok': False, 'error': 'Esta entrega foi cancelada.'}), 400
+    if sale.delivered_at is None:          # concluir de novo não muda o horário (nem o caixa)
+        sale.delivered_at = datetime.now()
     db.session.commit()
     return jsonify({'ok': True, 'sale_id': sale.id})
 
@@ -176,12 +181,23 @@ def cancelar(sale_id):
         flash('Usuário ou senha incorretos.', 'danger')
         return redirect(url_for('entregas.index'))
 
+    # Trava e confere de novo: clique duplo não pode devolver o estoque duas vezes
+    sale = Sale.query.filter_by(id=sale_id, tenant_id=tid()).with_for_update().populate_existing().first_or_404()
+    if sale.status == 'cancelled':
+        flash('Esta entrega já estava cancelada.', 'warning')
+        return redirect(url_for('entregas.index'))
     uid = current_user.id
+    user_id = None if isinstance(uid, str) and uid.startswith('e_') else uid
     sale.status            = 'cancelled'
     sale.cancelled_at      = datetime.now()
-    sale.cancelled_by_id   = None if isinstance(uid, str) and uid.startswith('e_') else uid
+    sale.cancelled_by_id   = user_id
     sale.cancelled_by_name = nome_op
     sale.cancel_reason     = motivo
+    # Antes, cancelar pela tela de Entregas não devolvia o estoque
+    from app.estoque import devolver_estoque
+    from app.routes.sales import _remover_vales_da_venda
+    devolver_estoque(sale, tid(), user_id, current_user.display_name or current_user.username, motivo)
+    _remover_vales_da_venda(sale)
     db.session.commit()
     flash('Entrega cancelada.', 'warning')
     return redirect(url_for('entregas.index'))

@@ -85,6 +85,59 @@ def _totais_por_categoria(vendas):
                 cats[cat] += v.total
     return cats
 
+def _vendas_do_caixa(caixa, corte):
+    """Vendas que contam neste caixa.
+
+    Só caixas de ANTES do multi-caixa (quando nenhuma venda da loja tinha caixa vinculado)
+    usam o filtro por período. Antes, qualquer caixa novo sem venda própria — ex.: o
+    caixa do dono aberto enquanto a funcionária vende — puxava as vendas de TODOS os
+    caixas da loja como se fossem dele."""
+    vinculadas = Sale.query.filter(Sale.tenant_id == caixa.tenant_id, Sale.status == 'confirmed',
+                                   Sale.cash_register_id == caixa.id).all()
+    if not vinculadas:
+        multi_caixa = Sale.query.filter(Sale.tenant_id == caixa.tenant_id,
+                                        Sale.cash_register_id != None,
+                                        Sale.created_at <= corte).first() is not None
+        if not multi_caixa:
+            vinculadas = Sale.query.filter(Sale.tenant_id == caixa.tenant_id, Sale.status == 'confirmed',
+                                           Sale.created_at >= caixa.opened_at,
+                                           Sale.created_at <= corte).all()
+    return [v for v in vinculadas if _entra_no_caixa(v, corte)]
+
+
+def _recebimentos_fiado(caixa):
+    """Pagamentos de fiado recebidos neste caixa, por forma."""
+    from app.models.account import AccountPayment
+    rec = {'dinheiro': 0.0, 'pix': 0.0, 'credito': 0.0, 'debito': 0.0}
+    for p in AccountPayment.query.filter_by(tenant_id=caixa.tenant_id, cash_register_id=caixa.id).all():
+        rec[p.payment_method if p.payment_method in rec else 'dinheiro'] += p.amount or 0
+    return rec
+
+
+def _esperado(caixa, corte):
+    """Tudo que o sistema espera encontrar no caixa — a MESMA conta para a tela de
+    fechamento, o resumo e a impressão."""
+    vendas = _vendas_do_caixa(caixa, corte)
+    cats = _totais_por_categoria(vendas)
+    desp = Expense.query.filter_by(tenant_id=caixa.tenant_id, cash_register_id=caixa.id).all()
+    desp_din = sum(d.amount for d in desp if d.payment_method == 'dinheiro')
+    desp_pix = sum(d.amount for d in desp if d.payment_method == 'pix')
+    retiradas = CashWithdrawal.query.filter_by(tenant_id=caixa.tenant_id, cash_register_id=caixa.id).all()
+    total_retiradas = sum(r.amount for r in retiradas)
+    fiado = _recebimentos_fiado(caixa)
+    sis = {
+        'dinheiro':    (caixa.opening_amount or 0) + cats['dinheiro'] + fiado['dinheiro'] - total_retiradas - desp_din,
+        'credito':     cats['credito'] + fiado['credito'],
+        'debito':      cats['debito'] + fiado['debito'],
+        'pix':         cats['pix'] + fiado['pix'] - desp_pix,
+        'conta':       cats['conta'],
+        'funcionario': cats['funcionario'],
+    }
+    sis = {k: round(v, 2) for k, v in sis.items()}
+    return dict(vendas=vendas, cats=cats, sis=sis, despesas=desp, desp_din=desp_din, desp_pix=desp_pix,
+                retiradas=retiradas, total_retiradas=total_retiradas, fiado=fiado)
+
+
 @cash_bp.route('/')
 @login_required
 def index():
@@ -322,41 +375,22 @@ def despesa():
 def fechar(caixa_id):
     caixa = CashRegister.query.filter_by(id=caixa_id, tenant_id=tid(), status='open').first_or_404()
 
-    # Vendas vinculadas a este caixa (multi-caixa). Fallback para caixas antigos (cash_register_id NULL).
-    vendas_query = Sale.query.filter(
-        Sale.tenant_id == tid(),
-        Sale.status == 'confirmed',
-        Sale.cash_register_id == caixa.id,
-    )
-    if vendas_query.count() == 0:
-        # Caixa antigo: sem cash_register_id — usa filtro por período
-        todas_vendas = Sale.query.filter(
-            Sale.tenant_id == tid(),
-            Sale.status == 'confirmed',
-            Sale.created_at >= caixa.opened_at,
-        ).all()
-        vendas = [v for v in todas_vendas if _entra_no_caixa(v)]
-    else:
-        todas_vendas = vendas_query.all()
-        vendas = [v for v in todas_vendas if _entra_no_caixa(v)]
-
-    cats = _totais_por_categoria(vendas)  # inclui as partes das vendas combinadas
-    retiradas         = CashWithdrawal.query.filter_by(tenant_id=tid(), cash_register_id=caixa.id).all()
-    total_retiradas   = sum(r.amount for r in retiradas)
-    despesas          = Expense.query.filter_by(tenant_id=tid(), cash_register_id=caixa.id).all()
-    despesas_dinheiro = sum(d.amount for d in despesas if d.payment_method == 'dinheiro')
-    despesas_pix      = sum(d.amount for d in despesas if d.payment_method == 'pix')
-
+    esp = _esperado(caixa, datetime.now())
+    vendas            = esp['vendas']
+    cats              = esp['cats']
+    retiradas         = esp['retiradas']
+    total_retiradas   = esp['total_retiradas']
+    despesas          = esp['despesas']
+    despesas_dinheiro = esp['desp_din']
     total_dinheiro    = cats['dinheiro']
-    total_credito     = cats['credito']
-    total_debito      = cats['debito']
+    total_credito     = esp['sis']['credito']
+    total_debito      = esp['sis']['debito']
     total_cartao      = total_credito + total_debito
-    total_pix         = cats['pix'] - despesas_pix
-    total_conta       = cats['conta']
-    total_funcionario = cats['funcionario']
+    total_pix         = esp['sis']['pix']
+    total_conta       = esp['sis']['conta']
+    total_funcionario = esp['sis']['funcionario']
     total_geral       = sum(v.total for v in vendas)
-    # Esperado na gaveta = abertura + vendas dinheiro - retiradas - despesas em dinheiro
-    esperado_caixa    = caixa.opening_amount + cats['dinheiro'] - total_retiradas - despesas_dinheiro
+    esperado_caixa    = esp['sis']['dinheiro']
 
     # Bloqueia fechamento se há entregas deste caixa pendentes ou em rota
     em_rota = Sale.query.filter(
@@ -385,9 +419,13 @@ def fechar(caixa_id):
         }
         total_operador = sum(op.values())
         caixa.closing_amount = total_operador
+        agora = datetime.now()
+        # Retrato do que o sistema esperava NO FECHAMENTO: cancelar ou mudar a forma de
+        # pagamento de uma venda depois não altera mais o resultado de um caixa já fechado.
+        op['_sistema'] = _esperado(caixa, agora)['sis']
         caixa.closing_data   = json.dumps(op)
         caixa.closed_by      = _user_id()
-        caixa.closed_at      = datetime.now()
+        caixa.closed_at      = agora
         caixa.status         = 'closed'
         caixa.notes          = request.form.get('notes', '')
         db.session.commit()
@@ -410,44 +448,20 @@ def fechar(caixa_id):
 def _calcular_resumo(caixa):
     """Calcula conferência (sistema vs operador), retiradas e vendas do caixa.
     Reaproveitado pela tela de resumo e pela impressão ESC/POS."""
-    # Vendas vinculadas a este caixa (multi-caixa). Fallback para caixas antigos (cash_register_id NULL).
-    vendas_query = Sale.query.filter(
-        Sale.tenant_id == tid(),
-        Sale.status == 'confirmed',
-        Sale.cash_register_id == caixa.id,
-    )
     corte = caixa.closed_at or datetime.now()
-    if vendas_query.count() == 0:
-        # Caixa antigo: sem cash_register_id — usa filtro por período
-        todas_vendas = Sale.query.filter(
-            Sale.tenant_id == tid(),
-            Sale.status == 'confirmed',
-            Sale.created_at >= caixa.opened_at,
-            Sale.created_at <= corte,
-        ).all()
-        vendas = [v for v in todas_vendas if _entra_no_caixa(v, corte)]
-    else:
-        todas_vendas = vendas_query.all()
-        vendas = [v for v in todas_vendas if _entra_no_caixa(v, corte)]
-
-    desp  = Expense.query.filter_by(cash_register_id=caixa.id).all()
-    desp_din = sum(d.amount for d in desp if d.payment_method == 'dinheiro')
-    desp_pix = sum(d.amount for d in desp if d.payment_method == 'pix')
-    retiradas       = CashWithdrawal.query.filter_by(cash_register_id=caixa.id).all()
-    total_retiradas = sum(r.amount for r in retiradas)
-
-    cats = _totais_por_categoria(vendas)  # inclui as partes das vendas combinadas
+    esp = _esperado(caixa, corte)
+    vendas          = esp['vendas']
+    retiradas       = esp['retiradas']
+    total_retiradas = esp['total_retiradas']
+    desp_din        = esp['desp_din']
+    cats            = esp['cats']
     vendas_dinheiro = cats['dinheiro']
-    sis = {
-        'dinheiro':    caixa.opening_amount + vendas_dinheiro - total_retiradas - desp_din,
-        'credito':     cats['credito'],
-        'debito':      cats['debito'],
-        'pix':         cats['pix'] - desp_pix,
-        'conta':       cats['conta'],
-        'funcionario': cats['funcionario'],
-    }
+    sis             = esp['sis']
 
-    op = json.loads(caixa.closing_data) if caixa.closing_data else {k: 0 for k in sis}
+    dados = json.loads(caixa.closing_data) if caixa.closing_data else {}
+    if isinstance(dados.get('_sistema'), dict):
+        sis = dados['_sistema']            # caixa fechado com retrato: o resultado não muda mais
+    op = {k: v for k, v in dados.items() if not k.startswith('_')} or {k: 0 for k in sis}
 
     conferencia = []
     for key, label, icon, color in [
@@ -477,6 +491,7 @@ def _calcular_resumo(caixa):
         # Memória de cálculo do dinheiro esperado na gaveta
         opening_amount=caixa.opening_amount,
         vendas_dinheiro=vendas_dinheiro,
+        fiado_dinheiro=esp['fiado']['dinheiro'],
         desp_dinheiro=desp_din,
         dinheiro_esperado=sis['dinheiro'],
     )
@@ -535,6 +550,8 @@ def escpos(caixa_id):
     d += lft('DINHEIRO ESPERADO (gaveta)')
     d += cols('  Troco inicial', brl(ctx['opening_amount']))
     d += cols('  + Vendas dinheiro', brl(ctx['vendas_dinheiro']))
+    if ctx.get('fiado_dinheiro'):
+        d += cols('  + Fiado recebido', brl(ctx['fiado_dinheiro']))
     d += cols('  - Sangrias', brl(ctx['total_retiradas']))
     d += cols('  - Despesas dinheiro', brl(ctx['desp_dinheiro']))
     d += cols('  = Esperado', brl(ctx['dinheiro_esperado']))

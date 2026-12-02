@@ -11,6 +11,72 @@ from app.models.product import Product
 from app.models.combo import ComboItem
 
 
+def travar_estoque(tenant_id, product_ids):
+    """Trava (SELECT ... FOR UPDATE) as linhas de estoque real que estes produtos consomem.
+
+    Duas vendas ao mesmo tempo (dois caixas, PDV + aceite de pedido online) liam o mesmo
+    estoque e uma sobrescrevia a baixa da outra. Com a trava, a segunda espera a primeira
+    terminar e já enxerga o estoque atualizado. Ordem por id evita deadlock.
+    Chamar ANTES de validar o estoque, no início da transação."""
+    from app import db
+    ids = set()
+    for pid in {p for p in product_ids if p}:
+        prod = Product.query.filter_by(id=pid, tenant_id=tenant_id).first()
+        if not prod:
+            continue
+        for alvo, _un in consumo(prod, 1, tenant_id):
+            ids.add(alvo.id)
+        ids.add(prod.id)
+    if ids:
+        (Product.query.filter(Product.id.in_(sorted(ids)), Product.tenant_id == tenant_id)
+         .order_by(Product.id).with_for_update().populate_existing().all())
+
+
+def travar_numeracao(tenant_id):
+    """Trava a loja para gerar o número sequencial da venda sem repetir
+    (dois caixas finalizando no mesmo instante pegavam o mesmo número)."""
+    from app.models.tenant import Tenant
+    Tenant.query.filter_by(id=tenant_id).with_for_update().first()
+
+
+def devolver_estoque(sale, tenant_id, user_id, user_name, motivo=''):
+    """Devolve ao estoque os itens de uma venda cancelada (combos, packs e simples),
+    registrando a movimentação. Usado por todos os cancelamentos."""
+    from app import db
+    from app.models.stock import StockMovement
+    num = sale.sale_number or sale.id
+    sufixo = f' — {motivo}' if motivo else ''
+    for item in sale.items:
+        if not item.product_id:
+            continue
+        prod = Product.query.filter_by(id=item.product_id, tenant_id=tenant_id).first()
+        if not prod:
+            continue
+        combo_items = ComboItem.query.filter_by(combo_id=prod.id).all()
+        if combo_items:
+            for ci in combo_items:
+                comp = Product.query.filter_by(id=ci.component_id, tenant_id=tenant_id).first()
+                if comp:
+                    comp, mult = alvo_estoque(comp, tenant_id)
+                    total = int(ci.quantity * item.quantity) * mult
+                    comp.stock_quantity = (comp.stock_quantity or 0) + total
+                    db.session.add(StockMovement(
+                        tenant_id=tenant_id, product_id=comp.id, product_name=comp.name,
+                        type='entrada', quantity=total,
+                        motive=f'Cancelamento combo "{prod.name}" Venda #{num}{sufixo}',
+                        user_id=user_id, user_name=user_name))
+        else:
+            alvo, mult = alvo_estoque(prod, tenant_id)
+            total = int(item.quantity * mult)
+            alvo.stock_quantity = (alvo.stock_quantity or 0) + total
+            mot = (f'Cancelamento Venda #{num}{sufixo}' if alvo is prod
+                   else f'Cancelamento pack "{prod.name}" Venda #{num}{sufixo}')
+            db.session.add(StockMovement(
+                tenant_id=tenant_id, product_id=alvo.id, product_name=alvo.name,
+                type='entrada', quantity=total, motive=mot,
+                user_id=user_id, user_name=user_name))
+
+
 def alvo_estoque(prod, tenant_id):
     """(produto que tem o estoque real, unidades por item) de um produto não-combo."""
     if prod.pack_parent_id and prod.pack_qty:

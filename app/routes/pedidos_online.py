@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, jsonify, request
+from flask import Blueprint, render_template, jsonify, request, current_app
 from flask_login import login_required, current_user
 from app import db
 from app.models.pedido_online import PedidoOnline
@@ -46,24 +46,26 @@ def index():
 def aceitar(pedido_id):
     import traceback
     try:
-        pedido = PedidoOnline.query.filter_by(id=pedido_id, tenant_id=tid()).first_or_404()
+        # Trava o pedido: dois aparelhos aceitando ao mesmo tempo criavam duas vendas
+        # (e baixavam o estoque duas vezes).
+        pedido = (PedidoOnline.query.filter_by(id=pedido_id, tenant_id=tid())
+                  .with_for_update().populate_existing().first_or_404())
         if pedido.status != 'pending':
             return jsonify({'error': 'Pedido já processado.'}), 400
 
-        uid = current_user.id
-        if isinstance(uid, str) and uid.startswith('e_'):
-            _emp_id = int(uid[2:])
-            caixa = CashRegister.query.filter_by(tenant_id=tid(), status='open', operator_employee_id=_emp_id).first()
-        else:
-            from sqlalchemy import and_
-            caixa = (CashRegister.query
-                     .filter(CashRegister.tenant_id == tid(), CashRegister.status == 'open',
-                             CashRegister.opened_by == uid, CashRegister.operator_employee_id == None)
-                     .first()
-                     or CashRegister.query.filter_by(tenant_id=tid(), status='open').first())
-        cashier  = (caixa.operator_name if caixa and caixa.operator_name
-                    else (current_user.display_name or current_user.username))
+        # A venda entra no caixa de QUEM ACEITA — o mesmo critério do PDV. Antes, o lojista
+        # sem caixa próprio jogava o pedido no primeiro caixa aberto da loja (de outra pessoa).
+        from app.routes.sales import _caixa_aberto
+        caixa = _caixa_aberto()
+        if caixa is None:
+            return jsonify({'error': 'Abra o seu caixa antes de aceitar pedidos. '
+                                     'A venda entra no caixa de quem aceita.'}), 403
+        cashier  = caixa.operator_name or current_user.display_name or current_user.username
         items    = pedido.items
+
+        from app.estoque import travar_estoque, travar_numeracao
+        travar_numeracao(tid())
+        travar_estoque(tid(), [i.get('product_id') for i in items])
 
         # O estoque pode ter acabado entre o pedido e o aceite: não aceita sem estoque
         faltas = faltas_estoque(current_user.tenant,
@@ -79,8 +81,10 @@ def aceitar(pedido_id):
             delivery_mode  = 'entrega',
             delivery_fee   = pedido.taxa_entrega,
             subtotal       = pedido.subtotal,
-            discount       = 0,
-            discount_type  = None,
+            # cupom do link: o total já vem com o desconto; registra-o para lucro/auditoria
+            discount       = max(0.0, round((pedido.subtotal or 0) + (pedido.taxa_entrega or 0)
+                                            + (pedido.acrescimo or 0) - (pedido.total or 0), 2)),
+            discount_type  = 'value',
             total          = pedido.total,
             payment_method = pedido.payment_method,
             notes          = pedido.notes,

@@ -12,5 +12,7 @@ class AccountPayment(db.Model):
     created_at  = db.Column(db.DateTime, default=datetime.now)
     created_by  = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     created_by_name = db.Column(db.String(128))
+    payment_method  = db.Column(db.String(16), nullable=True)   # dinheiro | pix | credito | debito
+    cash_register_id = db.Column(db.Integer, db.ForeignKey('cash_registers.id'), nullable=True)
 
     customer = db.relationship('Customer', backref='payments', lazy=True)

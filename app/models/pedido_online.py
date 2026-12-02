@@ -29,6 +29,7 @@ class PedidoOnline(db.Model):
     items_json     = db.Column(db.Text)
     subtotal       = db.Column(db.Float, default=0)
     total          = db.Column(db.Float, default=0)
+    acrescimo      = db.Column(db.Float, default=0)   # acréscimo de cartão cobrado no total
     notes          = db.Column(db.Text)
     # Status: pending | accepted | rejected | dispatched
     status         = db.Column(db.String(16), default='pending')

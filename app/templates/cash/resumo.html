@@ -107,6 +107,11 @@
       <span class="text-success">+</span>
       <span class="text-muted">Vendas em dinheiro</span>
       <strong class="text-success">R$ {{ '%.2f'|format(vendas_dinheiro) }}</strong>
+      {% if fiado_dinheiro %}
+      <span class="text-success">+</span>
+      <span class="text-muted">Fiado recebido</span>
+      <strong class="text-success">R$ {{ '%.2f'|format(fiado_dinheiro) }}</strong>
+      {% endif %}
       <span class="text-danger">−</span>
       <span class="text-muted">Sangrias</span>
       <strong class="text-danger">R$ {{ '%.2f'|format(total_retiradas) }}</strong>

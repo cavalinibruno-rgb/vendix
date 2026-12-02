@@ -278,6 +278,10 @@ def fazer_pedido(slug):
     numero         = (data.get('numero') or '').strip()
     complemento    = (data.get('complemento') or '').strip()
     payment_method = data.get('payment_method', 'entrega_dinheiro')
+    # Só formas que o caixa sabe conferir (antes aceitava qualquer texto)
+    if payment_method not in ('entrega_dinheiro', 'entrega_cartao_credito', 'entrega_cartao_debito',
+                              'entrega_pix', 'entrega_cartao'):
+        return jsonify({'error': 'Forma de pagamento inválida.'}), 400
     troco_para     = float(data.get('troco_para') or 0) or None
     notes          = (data.get('notes') or '').strip()
     cupom_code     = (data.get('cupom_code') or '').strip().upper()
@@ -398,7 +402,15 @@ def fazer_pedido(slug):
                 else:
                     desconto = min(round(c.amount, 2), subtotal)
 
-    total = round(max(0, subtotal + taxa_entrega - desconto), 2)
+    # Acréscimo do cartão: o link já mostrava ao cliente, mas o pedido gravava sem ele
+    # (a maquininha cobrava a mais e o caixa esperava a menos → sobra no cartão).
+    acrescimo = 0.0
+    if payment_method in ('entrega_cartao_credito', 'entrega_cartao_debito', 'entrega_cartao') and items_ok:
+        try:
+            acrescimo = round(float(tenant.get_settings().get('acrescimo_cartao', 0) or 0), 2)
+        except (TypeError, ValueError):
+            acrescimo = 0.0
+    total = round(max(0, subtotal + taxa_entrega - desconto) + acrescimo, 2)
 
     import secrets as _secrets
     pedido = PedidoOnline(
@@ -418,6 +430,7 @@ def fazer_pedido(slug):
         items_json     = json.dumps(items_ok),
         subtotal       = subtotal,
         total          = total,
+        acrescimo      = acrescimo,
         notes          = notes,
         status         = 'pending',
     )

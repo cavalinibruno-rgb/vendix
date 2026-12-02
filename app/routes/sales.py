@@ -173,6 +173,12 @@ def confirmar():
     discount_type  = data.get('discount_type') or None   # 'value' | 'percent' | None
     discount_input = float(data.get('discount', 0) or 0)
 
+    # Trava o estoque dos produtos da venda (e a numeração): dois caixas vendendo ao
+    # mesmo tempo não podem sobrescrever a baixa um do outro nem repetir o nº da venda.
+    from app.estoque import travar_estoque, travar_numeracao
+    travar_numeracao(tid())
+    travar_estoque(tid(), [i.get('product_id') for i in items])
+
     # Sem estoque, não vende (depósito). Vendas de apps já aconteceram no app → registra mesmo assim.
     if source != 'app':
         from app.estoque import faltas_estoque
@@ -182,9 +188,20 @@ def confirmar():
             return jsonify({'error': 'Estoque insuficiente:\n• ' + '\n• '.join(faltas)}), 409
 
     # Pagamento combinado
-    payment_entries_raw  = data.get('payment_entries') or []
+    payment_entries_raw  = [e for e in (data.get('payment_entries') or [])
+                            if float(e.get('amount', 0) or 0) > 0]
     payment_entries_json = None
     combinado_tem_cartao = False
+    if len(payment_entries_raw) > 1 and any(e.get('method') in ('conta', 'funcionario') for e in payment_entries_raw):
+        db.session.rollback()
+        return jsonify({'error': 'Conta (fiado) e Funcionário não podem ser combinados com outras formas. '
+                                 'Lance essa parte como uma venda separada.'}), 400
+    if len(payment_entries_raw) == 1:
+        # "Combinado" com uma forma só é, na verdade, essa forma (evita confusão no caixa)
+        payment_method = payment_entries_raw[0].get('method') or payment_method
+        if payment_method in ('funcionario',) and not employee_id:
+            employee_id = payment_entries_raw[0].get('employee_id') or employee_id
+        payment_entries_raw = []
     if payment_entries_raw:
         payment_method       = 'combinado'
         payment_entries_json = _json.dumps(payment_entries_raw)
@@ -192,6 +209,14 @@ def confirmar():
         _cards = ('cartao', 'credito', 'debito', 'cartao_credito', 'cartao_debito',
                   'entrega_cartao', 'entrega_cartao_credito', 'entrega_cartao_debito')
         combinado_tem_cartao = any(e.get('method') in _cards for e in payment_entries_raw)
+
+    # Fiado sem cliente vira dívida de ninguém; vale sem funcionário não desconta de ninguém
+    if payment_method == 'conta' and not customer_id:
+        db.session.rollback()
+        return jsonify({'error': 'Para vender na Conta (fiado), selecione o cliente.'}), 400
+    if payment_method == 'funcionario' and not employee_id:
+        db.session.rollback()
+        return jsonify({'error': 'Selecione o funcionário para lançar o vale.'}), 400
 
     # Valida preço server-side — nunca confia no valor enviado pelo cliente.
     # Itens sempre no preço dinheiro/gelado/evento; o cartão é acréscimo fixo no total.
@@ -237,6 +262,15 @@ def confirmar():
 
     total = subtotal - discount + (delivery_fee if delivery_mode == 'entrega' else 0) + acrescimo_cartao
     total = max(total, 0)
+
+    # Combinado: a soma das formas tem que bater com o total calculado aqui no servidor;
+    # se não bater, o caixa esperaria um valor diferente do que entrou.
+    if payment_entries_json:
+        soma_formas = round(sum(float(e.get('amount', 0)) for e in payment_entries_raw), 2)
+        if abs(soma_formas - round(total, 2)) > 0.01:
+            db.session.rollback()
+            return jsonify({'error': f'As formas de pagamento somam R$ {soma_formas:.2f}, mas a venda é de '
+                                     f'R$ {total:.2f}. Ajuste os valores e tente de novo.'}), 400
 
     caixa = _caixa_aberto()
     cashier = caixa.operator_name if caixa and caixa.operator_name else (current_user.display_name or current_user.username)
@@ -352,8 +386,10 @@ def confirmar():
         current_app.logger.error(f'[confirmar_venda] {e}')
         return jsonify({'error': str(e)}), 500
 
-    # Se pagamento funcionário, lança vale automaticamente
-    if payment_method == 'funcionario' and employee_id:
+    # Se pagamento funcionário (inteiro ou parte do combinado), lança vale automaticamente
+    valor_vale = total if payment_method == 'funcionario' else round(sum(
+        float(e.get('amount', 0)) for e in payment_entries_raw if e.get('method') == 'funcionario'), 2)
+    if valor_vale > 0 and employee_id:
         from app.models.vale import Vale
         from datetime import date as _date
         emp = __import__('app.models.vale', fromlist=['Employee']).Employee.query.filter_by(
@@ -362,7 +398,7 @@ def confirmar():
             vale = Vale(
                 tenant_id   = tid(),
                 employee_id = emp.id,
-                amount      = total,
+                amount      = valor_vale,
                 date        = _date.today(),
                 notes       = f'Venda #{sale.sale_number or sale.id} — PDV',
                 sale_id     = sale.id,
@@ -432,8 +468,9 @@ def index():
         from sqlalchemy import or_, and_
         _direto = {
             'dinheiro':    ['dinheiro', 'entrega_dinheiro'],
-            'credito':     ['cartao_credito', 'entrega_cartao_credito'],
-            'debito':      ['cartao_debito', 'entrega_cartao_debito', 'cartao', 'entrega_cartao'],
+            # "cartão" antigo (sem crédito/débito) conta como crédito — mesma regra do caixa
+            'credito':     ['cartao_credito', 'entrega_cartao_credito', 'cartao', 'entrega_cartao'],
+            'debito':      ['cartao_debito', 'entrega_cartao_debito'],
             'pix':         ['pix', 'entrega_pix'],
             'conta':       ['conta'],
             'funcionario': ['funcionario'],
@@ -441,8 +478,8 @@ def index():
         # strings que aparecem no JSON de payment_entries para cada forma
         _json_keys = {
             'dinheiro':    ['"dinheiro"'],
-            'credito':     ['"cartao_credito"'],
-            'debito':      ['"cartao_debito"', '"cartao"'],
+            'credito':     ['"cartao_credito"', '"cartao"'],
+            'debito':      ['"cartao_debito"'],
             'pix':         ['"pix"'],
         }
         vals = _direto.get(filtro_pagamento, [filtro_pagamento])
@@ -825,11 +862,19 @@ def escpos(sale_id):
     return Response(data, mimetype='application/octet-stream')
 
 
+def _remover_vales_da_venda(sale):
+    """Venda cancelada não pode continuar descontando do funcionário."""
+    from app.models.vale import Vale
+    for v in Vale.query.filter_by(tenant_id=sale.tenant_id, sale_id=sale.id).all():
+        db.session.delete(v)
+
+
 @sales_bp.route('/<int:sale_id>/cancelar', methods=['POST'])
 @login_required
 def cancelar(sale_id):
     from datetime import datetime
-    sale = Sale.query.filter_by(id=sale_id, tenant_id=tid()).first_or_404()
+    # Trava a venda: dois cliques/abas ao mesmo tempo não devolvem o estoque duas vezes
+    sale = Sale.query.filter_by(id=sale_id, tenant_id=tid()).with_for_update().first_or_404()
     # Venda já cancelada: não devolve o estoque de novo (clique duplo / reenvio do formulário)
     if sale.status == 'cancelled':
         flash('Esta venda já estava cancelada.', 'warning')
@@ -850,55 +895,10 @@ def cancelar(sale_id):
     sale.cancelled_by_name = nome_resp
     sale.cancel_reason = motivo
 
-    # Devolve estoque e registra movimentação
-    for item in sale.items:
-        if item.product_id:
-            prod = Product.query.filter_by(id=item.product_id, tenant_id=tid()).first()
-            combo_items = ComboItem.query.filter_by(combo_id=item.product_id).all()
-            if combo_items:
-                for ci in combo_items:
-                    comp = Product.query.filter_by(id=ci.component_id, tenant_id=tid()).first()
-                    if comp:
-                        comp, mult = alvo_estoque(comp, tid())   # componente pack → devolve ao pai
-                        total = int(ci.quantity * item.quantity) * mult
-                        comp.stock_quantity += total
-                        db.session.add(StockMovement(
-                            tenant_id    = tid(),
-                            product_id   = comp.id,
-                            product_name = comp.name,
-                            type         = 'entrada',
-                            quantity     = total,
-                            motive       = f'Cancelamento combo "{prod.name if prod else ""}" Venda #{sale.sale_number or sale.id}',
-                            user_id      = _user_id(),
-                            user_name    = current_user.display_name or current_user.username,
-                        ))
-            elif prod and prod.pack_parent_id and prod.pack_qty:
-                parent = Product.query.filter_by(id=prod.pack_parent_id, tenant_id=tid()).first()
-                if parent:
-                    total = int(prod.pack_qty * item.quantity)
-                    parent.stock_quantity += total
-                    db.session.add(StockMovement(
-                        tenant_id    = tid(),
-                        product_id   = parent.id,
-                        product_name = parent.name,
-                        type         = 'entrada',
-                        quantity     = total,
-                        motive       = f'Cancelamento pack "{prod.name}" Venda #{sale.sale_number or sale.id}',
-                        user_id      = _user_id(),
-                        user_name    = current_user.display_name or current_user.username,
-                    ))
-            elif prod:
-                prod.stock_quantity += int(item.quantity)
-                db.session.add(StockMovement(
-                    tenant_id    = tid(),
-                    product_id   = prod.id,
-                    product_name = prod.name,
-                    type         = 'entrada',
-                    quantity     = int(item.quantity),
-                    motive       = f'Cancelamento Venda #{sale.sale_number or sale.id} — {motivo}',
-                    user_id      = _user_id(),
-                    user_name    = current_user.display_name or current_user.username,
-                ))
+    # Devolve estoque, registra movimentação e tira o vale do funcionário (se houver)
+    from app.estoque import devolver_estoque
+    devolver_estoque(sale, tid(), _user_id(), current_user.display_name or current_user.username, motivo)
+    _remover_vales_da_venda(sale)
 
     db.session.commit()
     flash('Venda cancelada.', 'warning')

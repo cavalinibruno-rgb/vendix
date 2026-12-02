@@ -64,11 +64,25 @@ def detalhe(customer_id):
 @login_required
 def pagar(customer_id):
     cliente = Customer.query.filter_by(id=customer_id, tenant_id=tid()).first_or_404()
-    valor = float(request.form.get('amount', 0) or 0)
+    try:
+        valor = float((request.form.get('amount', '0') or '0').replace(',', '.'))
+    except ValueError:
+        valor = 0
     notes = request.form.get('notes', '').strip()
+    forma = request.form.get('payment_method', 'dinheiro')
+    if forma not in ('dinheiro', 'pix', 'credito', 'debito'):
+        forma = 'dinheiro'
 
     if valor <= 0:
         flash('Informe um valor válido.', 'danger')
+        return redirect(url_for('account.detalhe', customer_id=customer_id))
+
+    # O dinheiro do fiado entra no caixa de quem recebe; sem isso ele aparecia
+    # como sobra no fechamento.
+    from app.routes.cash import caixa_aberto
+    caixa = caixa_aberto()
+    if caixa is None:
+        flash('Abra o seu caixa para receber o pagamento — o valor entra no caixa de quem recebe.', 'warning')
         return redirect(url_for('account.detalhe', customer_id=customer_id))
 
     pagamento = AccountPayment(
@@ -79,6 +93,8 @@ def pagar(customer_id):
         # Funcionário (EmployeeLoginProxy) não está na tabela users; grava só o nome.
         created_by=None if current_user.is_employee else current_user.id,
         created_by_name=current_user.display_name or current_user.username,
+        payment_method=forma,
+        cash_register_id=caixa.id,
     )
     db.session.add(pagamento)
     db.session.commit()

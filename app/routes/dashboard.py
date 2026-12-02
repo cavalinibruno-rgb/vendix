@@ -45,13 +45,16 @@ def index():
 
     vendas_hoje = [v for v in todas_hoje if entra_no_caixa(v)]
 
-    total_dinheiro = sum(v.total for v in vendas_hoje if v.payment_method in ('dinheiro', 'entrega_dinheiro'))
-    total_credito     = sum(v.total for v in vendas_hoje if v.payment_method in ('cartao_credito', 'entrega_cartao_credito', 'cartao', 'entrega_cartao'))
-    total_debito      = sum(v.total for v in vendas_hoje if v.payment_method in ('cartao_debito', 'entrega_cartao_debito'))
+    # Mesma conta do fechamento de caixa: vendas combinadas entram com cada parte na sua forma
+    from app.routes.cash import _totais_por_categoria
+    _cats = _totais_por_categoria(vendas_hoje)
+    total_dinheiro    = _cats['dinheiro']
+    total_credito     = _cats['credito']
+    total_debito      = _cats['debito']
     total_cartao      = total_credito + total_debito
-    total_pix         = sum(v.total for v in vendas_hoje if v.payment_method in ('pix', 'entrega_pix'))
-    total_conta       = sum(v.total for v in vendas_hoje if v.payment_method == 'conta')
-    total_funcionario = sum(v.total for v in vendas_hoje if v.payment_method == 'funcionario')
+    total_pix         = _cats['pix']
+    total_conta       = _cats['conta']
+    total_funcionario = _cats['funcionario']
     total_geral       = sum(v.total for v in vendas_hoje)
 
     # Ticket médio do dia

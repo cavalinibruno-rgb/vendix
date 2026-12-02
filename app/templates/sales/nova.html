@@ -1769,6 +1769,10 @@ function calcTroco() {
 let modoCombinado = false;
 
 function handlePgtoClick(card) {
+  if (modoCombinado && (card.dataset.pgto === 'conta' || card.dataset.pgto === 'funcionario')) {
+    aviso('Conta (fiado) e Funcionário não podem ser combinados com outras formas. Lance essa parte como uma venda separada.');
+    return;
+  }
   if (modoCombinado) {
     card.classList.toggle('active');
     reprecificarCarrinho();   // preço muda se entrou/saiu um cartão do combinado

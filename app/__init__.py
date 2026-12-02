@@ -335,6 +335,11 @@ def _run_migrations(db):
         "ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS estoque_apos INTEGER",
         # Filiais: loja ligada a uma loja principal (mesmo login do dono)
         "ALTER TABLE tenants ADD COLUMN IF NOT EXISTS matriz_id INTEGER REFERENCES tenants(id)",
+        # Acréscimo de cartão do pedido online (o cliente já via no total; o servidor não cobrava)
+        "ALTER TABLE pedidos_online ADD COLUMN IF NOT EXISTS acrescimo DOUBLE PRECISION DEFAULT 0",
+        # Recebimento de fiado entra no caixa de quem recebe, com a forma de pagamento
+        "ALTER TABLE account_payments ADD COLUMN IF NOT EXISTS payment_method VARCHAR(16)",
+        "ALTER TABLE account_payments ADD COLUMN IF NOT EXISTS cash_register_id INTEGER REFERENCES cash_registers(id)",
         """CREATE TABLE IF NOT EXISTS ingredients (
             id SERIAL PRIMARY KEY,
             tenant_id INTEGER REFERENCES tenants(id) NOT NULL,
