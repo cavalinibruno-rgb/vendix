@@ -247,6 +247,21 @@ def filial_nova(tenant_id):
     return render_template('master/filial_form.html', matriz=matriz)
 
 
+@master_bp.route('/tenant/<int:tenant_id>/link-moderno', methods=['POST'])
+@login_required
+@master_required
+def tenant_link_moderno(tenant_id):
+    """Liga/desliga o visual moderno do link de pedidos (independente do sistema)."""
+    tenant = Tenant.query.get_or_404(tenant_id)
+    cfg = tenant.get_settings()
+    cfg['link_moderno'] = not bool(cfg.get('link_moderno'))
+    tenant.save_settings(cfg)
+    db.session.commit()
+    estado = 'LIGADO' if cfg['link_moderno'] else 'desligado'
+    flash(f'Link moderno {estado} para "{tenant.store_name}".', 'success')
+    return redirect(url_for('master.dashboard'))
+
+
 @master_bp.route('/tenant/<int:tenant_id>/adicionar-dias', methods=['POST'])
 @login_required
 @master_required

@@ -96,6 +96,7 @@
           <td class="text-muted small">{{ t.id }}</td>
           <td class="fw-semibold">{{ t.store_name }}
             {% if t.visual_novo %}<span class="badge ms-1" style="background:#c9a84c;color:#1a1a2e;">Visual novo</span>{% endif %}
+            {% if t.link_moderno %}<span class="badge ms-1" style="background:#ff6a3d;color:#fff;">Link moderno</span>{% endif %}
             {% if t.matriz_id %}<div class="small text-info fw-normal"><i class="bi bi-diagram-3 me-1"></i>Filial de {{ (tenants|selectattr('id','equalto',t.matriz_id)|first).store_name if (tenants|selectattr('id','equalto',t.matriz_id)|list) else ('#' ~ t.matriz_id) }}</div>{% endif %}</td>
           <td class="text-muted small">{{ t.email }}</td>
           <td class="text-muted small">{{ t.phone or '—' }}</td>
@@ -133,8 +134,15 @@
               <form method="post" action="{{ url_for('master.tenant_visual_novo', tenant_id=t.id) }}" class="m-0">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm {{ 'btn-warning' if t.visual_novo else 'btn-outline-warning' }}"
-                  title="{{ 'Desligar' if t.visual_novo else 'Ligar' }} o visual novo nesta loja">
+                  title="{{ 'Desligar' if t.visual_novo else 'Ligar' }} o visual novo do SISTEMA nesta loja">
                   <i class="bi bi-palette"></i>
+                </button>
+              </form>
+              <form method="post" action="{{ url_for('master.tenant_link_moderno', tenant_id=t.id) }}" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm {{ 'btn-danger' if t.link_moderno else 'btn-outline-danger' }}"
+                  title="{{ 'Desligar' if t.link_moderno else 'Ligar' }} o visual moderno do LINK DE PEDIDOS nesta loja">
+                  <i class="bi bi-phone"></i>
                 </button>
               </form>
               {% if not t.matriz_id %}

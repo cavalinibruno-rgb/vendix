@@ -379,7 +379,7 @@ body.moderno .sheet-x:active{transform:scale(.92);background:#272a3c;}
 @media (prefers-reduced-motion:reduce){body.moderno *{animation:none !important;transition:none !important;}}
 </style>
 </head>
-<body class="{{ 'lanchonete' if tenant.is_lanchonete }}{{ ' moderno' if tenant.visual_novo and not tenant.is_lanchonete }}">
+<body class="{{ 'lanchonete' if tenant.is_lanchonete }}{{ ' moderno' if tenant.link_moderno and not tenant.is_lanchonete }}">
 
 {% if not caixa_aberto and not tenant.is_lanchonete %}
 <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;

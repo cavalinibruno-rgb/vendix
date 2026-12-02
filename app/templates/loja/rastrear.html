@@ -32,7 +32,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f0f5;min-heigh
 </style>
 {% include 'loja/_moderno_paginas.html' %}
 </head>
-<body{{ ' class="moderno"' | safe if tenant.visual_novo and not tenant.is_lanchonete }}>
+<body{{ ' class="moderno"' | safe if tenant.link_moderno and not tenant.is_lanchonete }}>
 
 <div class="header">
   <div class="header-nome">{{ tenant.store_name }}</div>

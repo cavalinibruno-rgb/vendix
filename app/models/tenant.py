@@ -67,6 +67,12 @@ class Tenant(db.Model):
         self.settings = json.dumps(data)
 
     @property
+    def link_moderno(self):
+        """Link de pedidos (cardápio do cliente) com o visual moderno — chave separada
+        do visual novo do sistema, controlada só pelo master."""
+        return bool(self.get_settings().get('link_moderno'))
+
+    @property
     def visual_novo(self):
         """Loja com o novo design ligado (chave controlada só pelo master)."""
         return bool(self.get_settings().get('visual_novo'))
