@@ -1,0 +1,48 @@
+{# Visual moderno das páginas de rastrear/acompanhar pedido (só lojas com "Visual novo") #}
+<style>
+body.moderno{
+  --bg:#0c0d14; --card:#161824; --card2:#1d2030; --line:rgba(255,255,255,.08);
+  --txt:#f4f2ee; --mut:#9a9caa; --a1:#ffb547; --a2:#ff6a3d;
+  --grad:linear-gradient(135deg,var(--a1),var(--a2));
+  background:var(--bg); color:var(--txt);
+  font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;
+  background-image:radial-gradient(1200px 520px at 50% -220px,rgba(255,140,60,.22),transparent 70%);
+  background-repeat:no-repeat;
+}
+@keyframes mdUp{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+@keyframes mdPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,181,71,.55);}70%{box-shadow:0 0 0 9px rgba(255,181,71,0);}}
+body.moderno .header{background:transparent;padding:26px 18px 6px;}
+body.moderno .header-nome{color:var(--txt);font-size:1.3rem;font-weight:800;letter-spacing:-.01em;}
+body.moderno .header-sub{color:var(--a1);font-size:.8rem;font-weight:600;margin-top:4px;}
+body.moderno .card{background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
+  border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 50px -24px rgba(0,0,0,.8);
+  animation:mdUp .45s ease both;}
+body.moderno .titulo, body.moderno .entregue-txt, body.moderno .pedido-num-val,
+body.moderno .step-title, body.moderno .status-text, body.moderno .resumo-total{color:var(--txt);}
+body.moderno .sub, body.moderno .entregue-sub, body.moderno .pedido-num-label, body.moderno .step-time,
+body.moderno .step-desc, body.moderno .status-sub, body.moderno .sec-label{color:var(--mut);}
+body.moderno .step.pending .step-title{color:#555869;}
+body.moderno .pedido-num-val{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;}
+body.moderno .inp{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:16px;}
+body.moderno .inp::placeholder{color:var(--mut);}
+body.moderno .inp:focus{border-color:rgba(255,181,71,.6);box-shadow:0 0 0 4px rgba(255,181,71,.14);}
+body.moderno .btn{background:var(--grad);color:#1b0f05;border-radius:16px;font-weight:800;
+  box-shadow:0 14px 28px -14px rgba(255,106,61,.95);transition:transform .15s;}
+body.moderno .btn:active{transform:scale(.97);opacity:1;}
+body.moderno .erro{background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.35);color:#ff9d9d;border-radius:14px;}
+body.moderno .btn-voltar{background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:16px;}
+body.moderno .step:not(:last-child)::after{background:var(--line);}
+body.moderno .step.done::after{background:var(--a1);}
+body.moderno .step.done .step-dot{background:var(--grad);color:#1b0f05;}
+body.moderno .step.current .step-dot{background:var(--card2);border:2px solid var(--a1);animation:mdPulse 1.6s infinite;}
+body.moderno .step.pending .step-dot{background:var(--card2);opacity:.6;}
+body.moderno .status-banner{border-radius:18px;}
+body.moderno .status-banner.waiting{background:rgba(255,181,71,.08);border:1px solid rgba(255,181,71,.35);}
+body.moderno .status-banner.accepted{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.35);}
+body.moderno .status-banner.dispatched{background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.35);}
+body.moderno .status-banner.rejected{background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.35);}
+body.moderno .resumo-item{color:#cfd0d8;border-color:var(--line);}
+body.moderno .resumo-total{border-color:var(--line);}
+body.moderno .pgto-badge{background:var(--card2);color:var(--txt);border:1px solid var(--line);}
+@media (prefers-reduced-motion:reduce){body.moderno *{animation:none !important;transition:none !important;}}
+</style>

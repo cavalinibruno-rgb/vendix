@@ -64,8 +64,9 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f0f5;min-heigh
             background:#1a1a2e;color:#c9a84c;border-radius:12px;font-weight:700;
             text-decoration:none;font-size:.9rem;}
 </style>
+{% include 'loja/_moderno_paginas.html' %}
 </head>
-<body>
+<body{{ ' class="moderno"' | safe if tenant.visual_novo and not tenant.is_lanchonete }}>
 
 <div class="header">
   <div class="header-nome">{{ tenant.store_name }}</div>

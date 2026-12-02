@@ -308,13 +308,9 @@ body.moderno .pc-promo{background:var(--grad);color:#1b0f05;border-radius:999px;
 body.moderno .pc-btn{background:var(--grad);color:#1b0f05;border-radius:14px;padding:11px;font-weight:800;
   font-size:.86rem;box-shadow:0 10px 22px -12px rgba(255,106,61,.9);
   position:relative;overflow:hidden;transition:transform .15s,filter .15s;}
-body.moderno .pc-btn::after{content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.5) 50%,transparent 65%);
-  background-size:250% 100%;background-position:200% 0;animation:mdShine 3.2s ease-in-out infinite;}
 body.moderno .pc-btn:active{transform:scale(.95);filter:brightness(1.12);background:var(--grad);color:#1b0f05;}
 body.moderno .pc.esgotado{opacity:.45;}
 body.moderno .pc.esgotado .pc-btn{background:#2a2c3a !important;color:var(--mut) !important;box-shadow:none;}
-body.moderno .pc.esgotado .pc-btn::after{display:none;}
 body.moderno .empty{color:var(--mut);}
 
 /* Barra do carrinho flutuante */
@@ -370,6 +366,16 @@ body.moderno #btnGeo, body.moderno button[onclick="aplicarCupom()"]{background:v
 body.moderno .sheet-body > button[onclick="fecharCarrinho()"]{border:1px solid var(--line) !important;
   color:var(--txt) !important;border-radius:18px !important;}
 body.moderno .sheet-close{color:var(--a1) !important;}
+.sheet-topo-novo, .sheet-x{display:none;}
+body.moderno .sheet-head > .sheet-close, body.moderno .sheet-head > .sheet-title, body.moderno .sheet-espaco{display:none !important;}
+body.moderno .sheet-head{padding:14px 18px 14px;}
+body.moderno .sheet-topo-novo{display:block;}
+body.moderno .sheet-topo-titulo{font-size:1.35rem;font-weight:800;color:var(--txt);letter-spacing:-.01em;}
+body.moderno .sheet-topo-qtd{font-size:.82rem;color:var(--mut);margin-top:2px;}
+body.moderno .sheet-x{display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:14px;
+  background:var(--card2);border:1px solid var(--line);color:var(--txt);font-size:1.05rem;cursor:pointer;
+  transition:transform .15s,background .15s;}
+body.moderno .sheet-x:active{transform:scale(.92);background:#272a3c;}
 @media (prefers-reduced-motion:reduce){body.moderno *{animation:none !important;transition:none !important;}}
 </style>
 </head>
@@ -528,7 +534,12 @@ body.moderno .sheet-close{color:var(--a1) !important;}
     <div class="sheet-head">
       <button class="sheet-close" onclick="fecharCarrinho()" style="font-size:.8rem;color:#c9a84c;font-weight:700;display:flex;align-items:center;gap:4px;">← Continuar comprando</button>
       <span class="sheet-title">Seu Pedido</span>
-      <div style="width:40px;"></div>
+      <div class="sheet-topo-novo">
+        <div class="sheet-topo-titulo">Seu carrinho</div>
+        <div class="sheet-topo-qtd" id="sheetQtd"></div>
+      </div>
+      <button type="button" class="sheet-x" onclick="fecharCarrinho()" aria-label="Fechar e voltar às compras">✕</button>
+      <div class="sheet-espaco" style="width:40px;"></div>
     </div>
     <div class="sheet-body">
 
@@ -1067,6 +1078,7 @@ function atualizarCartUI() {
     btnH.style.display = 'flex';
     document.getElementById('cartCountH').textContent = qtd;
     document.getElementById('cartBarDesc').textContent = `🛒 ${qtd} ${qtd > 1 ? 'itens' : 'item'}`;
+    document.getElementById('sheetQtd').textContent = `${qtd} ${qtd > 1 ? 'itens' : 'item'} · R$ ${fmt(total)}`;
     document.getElementById('cartBarTotal').textContent = 'R$ ' + fmt(total + taxaEntrega);
     const cb = bar.querySelector('.cart-bar-btn');      // visual moderno: a barra "pula" a cada item
     cb.classList.remove('bump'); void cb.offsetWidth; cb.classList.add('bump');
