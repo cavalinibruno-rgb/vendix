@@ -792,3 +792,61 @@ def diag_caixa():
                                       'fechado': str(c.closed_at)[:19] if c.closed_at else None} for c in abertos_juntos],
         'vendas': linhas,
     })
+
+
+# ── DIAGNÓSTICO TEMPORÁRIO (somente leitura): Pix por caixa e por origem ──
+# Uso: /master/diag-pix?loja=<nome exato>&de=AAAA-MM-DD&ate=AAAA-MM-DD
+@master_bp.route('/diag-pix')
+@login_required
+@master_required
+def diag_pix():
+    from app.models.cash import CashRegister
+    from app.models.pedido_online import PedidoOnline
+    from app.routes.cash import _entra_no_caixa, _METODO_CAT
+    loja = request.args.get('loja', '').strip()
+    lojas = Tenant.query.filter(Tenant.store_name.ilike(loja)).all() or         Tenant.query.filter(Tenant.store_name.ilike(f'%{loja}%')).all()
+    if len(lojas) != 1:
+        return jsonify({'erro': 'loja não encontrada ou ambígua', 'encontradas': [t.store_name for t in lojas]}), 400
+    t = lojas[0]
+    de = datetime.strptime(request.args.get('de', '2026-11-15'), '%Y-%m-%d')
+    ate = datetime.strptime(request.args.get('ate', datetime.now().strftime('%Y-%m-%d')), '%Y-%m-%d') + timedelta(days=1)
+
+    def pix(s):
+        if s.payment_method == 'combinado':
+            return sum(float(e.get('amount', 0) or 0) for e in s.payment_entries_list
+                       if _METODO_CAT.get(e.get('method')) == 'pix')
+        return s.total if _METODO_CAT.get(s.payment_method) == 'pix' else 0.0
+
+    online_ids = {p.sale_id for p in PedidoOnline.query.filter(PedidoOnline.tenant_id == t.id,
+                                                              PedidoOnline.sale_id != None).all()}
+    caixas = (CashRegister.query.filter(CashRegister.tenant_id == t.id, CashRegister.opened_at < ate,
+                                        db.or_(CashRegister.closed_at == None, CashRegister.closed_at >= de))
+              .order_by(CashRegister.opened_at).all())
+    out = []
+    for cx in caixas:
+        corte = cx.closed_at or datetime.now()
+        vendas = Sale.query.filter(Sale.tenant_id == t.id, Sale.status == 'confirmed',
+                                   Sale.cash_register_id == cx.id).all()
+        g = {}
+        for s in vendas:
+            v = pix(s)
+            if v <= 0:
+                continue
+            k = ('pedido online' if s.id in online_ids else 'PDV') + ' / ' + (s.delivery_mode or '?') +                 ('' if _entra_no_caixa(s, corte) else ' (NÃO contada: entrega não concluída)')
+            d = g.setdefault(k, {'qtd': 0, 'pix': 0.0, 'por_operador_da_venda': {}})
+            d['qtd'] += 1
+            d['pix'] = round(d['pix'] + v, 2)
+            o = s.cashier_name or '?'
+            d['por_operador_da_venda'][o] = round(d['por_operador_da_venda'].get(o, 0) + v, 2)
+        try:
+            informado = json.loads(cx.closing_data or '{}').get('pix')
+        except Exception:
+            informado = None
+        out.append({'caixa': cx.id, 'operador': cx.operator_name, 'funcionario_id': cx.operator_employee_id,
+                    'aberto': str(cx.opened_at)[:16], 'fechado': str(cx.closed_at)[:16] if cx.closed_at else 'ABERTO',
+                    'pix_informado_no_fechamento': informado, 'pix_do_sistema_por_origem': g})
+    sem_caixa = [s for s in Sale.query.filter(Sale.tenant_id == t.id, Sale.status == 'confirmed',
+                                              Sale.cash_register_id == None, Sale.created_at >= de,
+                                              Sale.created_at < ate).all() if pix(s) > 0]
+    return jsonify({'loja': t.store_name, 'caixas': out,
+                    'vendas_pix_sem_caixa': {'qtd': len(sem_caixa), 'pix': round(sum(pix(s) for s in sem_caixa), 2)}})
