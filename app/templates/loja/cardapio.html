@@ -237,9 +237,143 @@ body.lanchonete .sec-cat{font-size:1.05rem;font-weight:800;color:#1a1a1a;padding
 body.lanchonete .pc-promo{position:static;background:#ff7a00;margin-bottom:4px;display:inline-block;}
   .pc.esgotado { opacity: .5; filter: grayscale(.9); }
   .pc.esgotado .pc-btn { background: #999 !important; color: #fff !important; cursor: not-allowed; }
+
+/* ══════════ VISUAL MODERNO (body.moderno) — só lojas com "Visual novo" ══════════ */
+body.moderno{
+  --bg:#0c0d14; --card:#161824; --card2:#1d2030; --line:rgba(255,255,255,.08);
+  --txt:#f4f2ee; --mut:#9a9caa; --a1:#ffb547; --a2:#ff6a3d;
+  --grad:linear-gradient(135deg,var(--a1),var(--a2));
+  background:var(--bg); color:var(--txt);
+  font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;
+  background-image:radial-gradient(1200px 520px at 50% -220px,rgba(255,140,60,.22),transparent 70%);
+  background-repeat:no-repeat;
+}
+@keyframes mdUp{from{opacity:0;transform:translateY(14px) scale(.98);}to{opacity:1;transform:none;}}
+@keyframes mdPop{0%{transform:scale(1);}40%{transform:scale(1.05);}100%{transform:scale(1);}}
+@keyframes mdShine{from{background-position:200% 0;}to{background-position:-200% 0;}}
+@keyframes mdPulse{0%,100%{box-shadow:0 0 0 0 rgba(95,227,177,.6);}70%{box-shadow:0 0 0 7px rgba(95,227,177,0);}}
+
+/* Topo da loja */
+body.moderno .loja-card{background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02));
+  border:1px solid var(--line);border-radius:24px;margin:16px 14px 0;padding:18px;
+  box-shadow:0 24px 50px -24px rgba(0,0,0,.8);animation:mdUp .5s ease both;}
+body.moderno .loja-card-logo{width:64px;height:64px;border-radius:20px;background:#fff;
+  box-shadow:0 0 0 2px rgba(255,181,71,.7),0 12px 26px -8px rgba(255,106,61,.7);}
+body.moderno .loja-card-nome{color:var(--txt);font-size:1.3rem;letter-spacing:-.01em;}
+body.moderno .loja-card-meta{margin-top:8px;}
+body.moderno .loja-status{display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;font-size:.76rem;}
+body.moderno .loja-status.aberta{background:rgba(52,211,153,.13);color:#5fe3b1;animation:mdPulse 2.2s infinite;}
+body.moderno .loja-status.fechada{background:rgba(248,113,113,.13);color:#ff8f8f;}
+body.moderno .loja-tempo{color:var(--mut);}
+body.moderno .loja-fechada-aviso{background:rgba(255,181,71,.1);color:#ffd08a;border:1px solid rgba(255,181,71,.25);}
+
+/* Rastrear pedido */
+body.moderno a[href$="/rastrear"]{background:rgba(255,255,255,.03) !important;color:var(--txt) !important;
+  border:1px solid var(--line);border-radius:16px !important;padding:12px !important;transition:transform .15s;}
+body.moderno a[href$="/rastrear"]:active{transform:scale(.98);}
+
+/* Busca e categorias (fixas, com vidro) */
+body.moderno .busca-wrap{background:transparent;padding:6px 14px 10px;}
+body.moderno .busca-input{background:var(--card);color:var(--txt);border:1px solid var(--line);
+  border-radius:16px;padding:14px 16px 14px 44px;font-size:.95rem;transition:border-color .2s,box-shadow .2s;}
+body.moderno .busca-input::placeholder{color:var(--mut);}
+body.moderno .busca-input:focus{border-color:rgba(255,181,71,.6);box-shadow:0 0 0 4px rgba(255,181,71,.14);}
+body.moderno .busca-icon{left:30px;opacity:.6;}
+body.moderno .cats{position:sticky;top:0;z-index:150;background:rgba(12,13,20,.78);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);
+  padding:10px 12px;gap:8px;}
+body.moderno #marcaTabs{position:static;background:transparent;border:0;padding-top:2px;}
+body.moderno .cat{color:var(--mut);background:var(--card);border:1px solid var(--line);border-radius:999px;
+  padding:9px 16px;font-size:.84rem;transition:all .2s;}
+body.moderno .cat.active{background:var(--grad);color:#1b0f05;border-color:transparent;
+  box-shadow:0 8px 20px -8px rgba(255,106,61,.85);}
+
+/* Cards de produto */
+body.moderno .grid{gap:12px;padding:14px;}
+body.moderno .pc{background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:none;
+  animation:mdUp .45s ease both;transition:transform .2s,border-color .2s,box-shadow .2s;}
+body.moderno .pc:active{transform:scale(.97);}
+@media (hover:hover){body.moderno .pc:hover{transform:translateY(-4px);border-color:rgba(255,181,71,.35);
+  box-shadow:0 18px 40px -18px rgba(255,106,61,.6);}}
+body.moderno .pc-img{height:150px;background:#fff;border-radius:16px;margin:8px 8px 0;width:calc(100% - 16px);padding:10px;}
+body.moderno .pc-ph{height:150px;background:var(--card2);border-radius:16px;margin:8px 8px 0;width:calc(100% - 16px);color:#3a3d50;}
+body.moderno .pc-info{padding:12px;}
+body.moderno .pc-cat{color:var(--a1);font-size:.62rem;letter-spacing:.1em;}
+body.moderno .pc-name{color:var(--txt);font-size:.88rem;font-weight:650;}
+body.moderno .pc-comps{color:#8fe0b8;background:rgba(52,211,153,.08);border-radius:10px;padding:6px 8px;margin:0 0 8px;}
+body.moderno .pc-comps b{color:#b9f0d6;}
+body.moderno .pc-price{color:var(--txt);font-size:1.12rem;font-weight:800;letter-spacing:-.01em;}
+body.moderno .pc-promo{background:var(--grad);color:#1b0f05;border-radius:999px;padding:4px 10px;
+  box-shadow:0 6px 16px -6px rgba(255,106,61,.9);}
+body.moderno .pc-btn{background:var(--grad);color:#1b0f05;border-radius:14px;padding:11px;font-weight:800;
+  font-size:.86rem;box-shadow:0 10px 22px -12px rgba(255,106,61,.9);
+  position:relative;overflow:hidden;transition:transform .15s,filter .15s;}
+body.moderno .pc-btn::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.5) 50%,transparent 65%);
+  background-size:250% 100%;background-position:200% 0;animation:mdShine 3.2s ease-in-out infinite;}
+body.moderno .pc-btn:active{transform:scale(.95);filter:brightness(1.12);background:var(--grad);color:#1b0f05;}
+body.moderno .pc.esgotado{opacity:.45;}
+body.moderno .pc.esgotado .pc-btn{background:#2a2c3a !important;color:var(--mut) !important;box-shadow:none;}
+body.moderno .pc.esgotado .pc-btn::after{display:none;}
+body.moderno .empty{color:var(--mut);}
+
+/* Barra do carrinho flutuante */
+body.moderno .cart-bar{background:transparent;padding:0 14px calc(14px + env(safe-area-inset-bottom));}
+body.moderno .cart-bar.show{animation:mdUp .35s ease both;}
+body.moderno .cart-bar-btn{background:var(--grad);color:#1b0f05;border-radius:20px;padding:17px 20px;font-size:1rem;
+  font-weight:800;box-shadow:0 20px 40px -14px rgba(255,106,61,.95),inset 0 0 0 1px rgba(255,255,255,.15);}
+body.moderno .cart-bar-btn.bump{animation:mdPop .35s ease;}
+body.moderno .has-cart{padding-bottom:100px;}
+
+/* Detalhe do produto e carrinho */
+body.moderno .overlay, body.moderno .prod-overlay{background:rgba(5,5,10,.62) !important;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+body.moderno .prod-sheet, body.moderno .sheet{background:#12131c;color:var(--txt);border-top:1px solid var(--line);
+  border-radius:28px 28px 0 0;animation:slideUp .35s cubic-bezier(.2,.9,.3,1.08);}
+body.moderno .prod-sheet-img{background:#fff !important;border-radius:22px;margin:16px 16px 0;width:calc(100% - 32px);}
+body.moderno .prod-sheet-ph{background:var(--card2);color:#3a3d50;border-radius:22px;margin:16px 16px 0;width:calc(100% - 32px);}
+body.moderno .prod-sheet-name, body.moderno .sheet-title, body.moderno .prod-foot-price,
+body.moderno .prod-qty-num, body.moderno .ci-name, body.moderno .ci-qty, body.moderno .tot-total,
+body.moderno .addon-qnum, body.moderno .compl-title, body.moderno .addon-item-name{color:var(--txt);}
+body.moderno .prod-sheet-desc, body.moderno .ci-price, body.moderno .tot-row, body.moderno .sec-label,
+body.moderno .compl-sub, body.moderno .addon-item-price{color:var(--mut);}
+body.moderno .prod-sheet-close{background:rgba(20,20,30,.6);top:24px;left:24px;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+body.moderno .prod-foot{background:#12131c;border-top:1px solid var(--line);}
+body.moderno .prod-qty-btn, body.moderno .addon-add, body.moderno .addon-qbtn{background:var(--card2);color:var(--txt);
+  border:1px solid var(--line);}
+body.moderno .prod-add-btn, body.moderno .btn-pedido{background:var(--grad);color:#1b0f05;border-radius:18px;
+  box-shadow:0 16px 32px -14px rgba(255,106,61,.95);}
+body.moderno .btn-pedido:disabled{background:#2a2c3a;color:var(--mut);box-shadow:none;}
+body.moderno .sheet-handle{background:rgba(255,255,255,.22);}
+body.moderno .sheet-head, body.moderno .ci, body.moderno .tot-total, body.moderno .addon-item{border-color:var(--line);}
+body.moderno .ci-thumb{background:#fff;border-radius:12px;}
+body.moderno .ci-thumb-ph{background:var(--card2);border-radius:12px;}
+body.moderno .ci-btn{background:var(--card2);color:var(--txt);border-color:var(--line);}
+body.moderno .inp, body.moderno .sel{background-color:var(--card);border:1px solid var(--line);color:var(--txt);
+  border-radius:14px;padding:13px 14px;}
+body.moderno .inp::placeholder{color:var(--mut);}
+body.moderno .inp:focus, body.moderno .sel:focus{border-color:rgba(255,181,71,.6);background-color:var(--card);
+  box-shadow:0 0 0 4px rgba(255,181,71,.14);}
+body.moderno .sel option{background:#161824;color:var(--txt);}
+body.moderno .pgto-opt{background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:16px;padding:12px 4px;}
+body.moderno .pgto-opt.active{background:rgba(255,181,71,.1);border-color:var(--a1);color:var(--txt);
+  box-shadow:0 0 0 3px rgba(255,181,71,.14);}
+body.moderno .troco-box{background:rgba(52,211,153,.07);border-color:rgba(52,211,153,.3);border-radius:14px;}
+body.moderno .troco-box label, body.moderno .troco-val{color:#5fe3b1;}
+body.moderno #troco{background:var(--card) !important;}
+body.moderno #geladoToggle{background:rgba(14,165,233,.08) !important;border-color:rgba(14,165,233,.35) !important;}
+body.moderno #geladoToggle div{color:var(--txt) !important;}
+body.moderno #geladoPrecoLabel{color:#5cc8ff !important;}
+body.moderno #btnGeo, body.moderno button[onclick="aplicarCupom()"]{background:var(--card2) !important;
+  color:var(--txt) !important;border:1px solid var(--line) !important;border-radius:14px !important;}
+body.moderno .sheet-body > button[onclick="fecharCarrinho()"]{border:1px solid var(--line) !important;
+  color:var(--txt) !important;border-radius:18px !important;}
+body.moderno .sheet-close{color:var(--a1) !important;}
+@media (prefers-reduced-motion:reduce){body.moderno *{animation:none !important;transition:none !important;}}
 </style>
 </head>
-<body{% if tenant.is_lanchonete %} class="lanchonete"{% endif %}>
+<body class="{{ 'lanchonete' if tenant.is_lanchonete }}{{ ' moderno' if tenant.visual_novo and not tenant.is_lanchonete }}">
 
 {% if not caixa_aberto and not tenant.is_lanchonete %}
 <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -629,8 +763,8 @@ function renderGrid(lista) {
     return;
   }
   if (IS_LANCHONETE) { renderLista(lista); return; }
-  grid.innerHTML = lista.map(p => `
-    <div class="pc${p.esgotado ? ' esgotado' : ''}">
+  grid.innerHTML = lista.map((p, n) => `
+    <div class="pc${p.esgotado ? ' esgotado' : ''}" style="animation-delay:${Math.min(n, 12) * 35}ms">
       ${p.is_promo ? '<span class="pc-promo">🔥 PROMOÇÃO</span>' : ''}
       ${p.thumb
         ? `<img class="pc-img" src="${p.thumb}" alt="${p.name}" loading="lazy">`
@@ -932,8 +1066,10 @@ function atualizarCartUI() {
     bar.classList.add('show');
     btnH.style.display = 'flex';
     document.getElementById('cartCountH').textContent = qtd;
-    document.getElementById('cartBarDesc').textContent = `🛒 ${qtd} item${qtd > 1 ? 's' : ''}`;
+    document.getElementById('cartBarDesc').textContent = `🛒 ${qtd} ${qtd > 1 ? 'itens' : 'item'}`;
     document.getElementById('cartBarTotal').textContent = 'R$ ' + fmt(total + taxaEntrega);
+    const cb = bar.querySelector('.cart-bar-btn');      // visual moderno: a barra "pula" a cada item
+    cb.classList.remove('bump'); void cb.offsetWidth; cb.classList.add('bump');
   } else {
     bar.classList.remove('show');
     btnH.style.display = 'none';
