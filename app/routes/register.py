@@ -387,8 +387,10 @@ def webhook():
                 try:
                     tenant_id = int(ext_ref.split('_')[1])
                     tenant = Tenant.query.get(tenant_id)
-                    if tenant and tenant.plan != 'anual':
+                    if tenant and tenant.payment_id != str(resource_id):
                         tenant.plan = 'anual'
+                        tenant.payment_id = str(resource_id)
+                        tenant.subscription_cancelled = False
                         tenant.status = 'active'
                         base = tenant.expires_at if tenant.expires_at and tenant.expires_at > datetime.now() else datetime.now()
                         tenant.expires_at = base + timedelta(days=365)

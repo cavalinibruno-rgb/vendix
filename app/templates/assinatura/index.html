@@ -121,7 +121,7 @@
         <div class="fw-bold">Pagar o próximo mês</div>
         <div class="text-muted small">R$ 99,90 no Pix. Os 30 dias somam ao seu vencimento atual.</div>
       </div>
-      <button class="btn btn-success fw-bold" onclick="pagar('{{ url_for('assinatura.pagar_mes') }}', this)"><i class="bi bi-qr-code me-1"></i>Pagar 1 mês no Pix</button>
+      <button class="btn btn-success fw-bold" onclick="pix('mes', this)"><i class="bi bi-qr-code me-1"></i>Pagar 1 mês no Pix</button>
     </div>
   </div>
   {% endif %}
@@ -138,8 +138,8 @@
             <div class="text-muted small">Mensal</div>
             <div class="fs-4 fw-bold">R$ 99,90<span class="fs-6 text-muted fw-normal">/mês</span></div>
             <div class="text-muted small mb-3">No cartão cobra sozinho todo mês. No Pix você paga mês a mês.</div>
-            <button class="btn btn-outline-light fw-bold mt-auto mb-2" onclick="pagar('{{ url_for('assinatura.assinar_mensal') }}', this)"><i class="bi bi-credit-card me-1"></i>Assinar no cartão</button>
-            <button class="btn btn-outline-success fw-bold" onclick="pagar('{{ url_for('assinatura.pagar_mes') }}', this)"><i class="bi bi-qr-code me-1"></i>Pagar 1 mês no Pix</button>
+            <button class="btn btn-primary fw-bold mt-auto mb-2" onclick="pagar('{{ url_for('assinatura.assinar_mensal') }}', this)"><i class="bi bi-credit-card me-1"></i>Assinar no cartão</button>
+            <button class="btn btn-outline-success fw-bold" onclick="pix('mes', this)"><i class="bi bi-qr-code me-1"></i>Pagar 1 mês no Pix</button>
           </div>
         </div>
         <div class="col-sm-6">
@@ -147,7 +147,8 @@
             <div class="small" style="color:#c9a84c;">🏆 Anual · melhor valor</div>
             <div class="fs-4 fw-bold">12x R$ 82,50</div>
             <div class="text-muted small mb-3">ou R$ 990,00 à vista no Pix</div>
-            <button class="btn btn-success fw-bold mt-auto" onclick="pagar('{{ url_for('assinatura.upgrade_anual') }}', this)">Assinar anual</button>
+            <button class="btn btn-success fw-bold mt-auto mb-2" onclick="pix('anual', this)"><i class="bi bi-qr-code me-1"></i>Pagar R$ 990 no Pix</button>
+            <button class="btn btn-primary fw-bold" onclick="pagar('{{ url_for('assinatura.upgrade_anual') }}', this)"><i class="bi bi-credit-card me-1"></i>12x no cartão</button>
           </div>
         </div>
       </div>
@@ -225,6 +226,28 @@
   </div>
 </div>
 
+<!-- Pix direto no Vendix -->
+<div class="modal fade" id="modalPix" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:400px;">
+    <div class="modal-content text-center">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-qr-code me-2"></i>Pagar no Pix · <span id="pixValor"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="text-muted small mb-2">Abra o app do seu banco e escaneie o QR Code, ou copie o código.</div>
+        <img id="pixImg" alt="QR Code Pix" style="width:240px;height:240px;background:#fff;border-radius:12px;padding:8px;">
+        <textarea id="pixCodigo" class="form-control form-control-sm mt-3" rows="3" readonly style="font-size:.72rem;"></textarea>
+        <button class="btn btn-success fw-bold w-100 mt-2" onclick="copiarPix(this)"><i class="bi bi-clipboard me-1"></i>Copiar código Pix</button>
+        <div class="mt-3 small d-flex align-items-center justify-content-center gap-2">
+          <span class="spinner-border spinner-border-sm text-warning"></span><span id="pixStatus">Aguardando pagamento...</span>
+        </div>
+        <div class="text-muted mt-1" style="font-size:.75rem;">A confirmação é automática. Pode deixar esta tela aberta.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Tela de aguardando upgrade -->
 <div id="telaUpgrade" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;
      display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;">
@@ -269,6 +292,32 @@ async function fazerUpgrade() {
   }
 }
 
+async function pix(tipo, btn) {
+  const txt = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Gerando Pix...';
+  try {
+    const r = await fetch('/minha-assinatura/pix/' + tipo, { method: 'POST' });
+    const d = await r.json();
+    if (d.qr) {
+      document.getElementById('pixImg').src = 'data:image/png;base64,' + d.img;
+      document.getElementById('pixCodigo').value = d.qr;
+      document.getElementById('pixValor').textContent = 'R$ ' + Number(d.valor).toFixed(2).replace('.', ',');
+      document.getElementById('pixStatus').textContent = 'Aguardando pagamento...';
+      new bootstrap.Modal(document.getElementById('modalPix')).show();
+      window.planoAlvo = 'mes';
+      window.expiraAntes = '{{ tenant.expires_at.isoformat() if tenant.expires_at else '' }}';
+      iniciarPollingUpgrade(true);
+    } else alert(d.error || 'Erro ao gerar o Pix.');
+  } catch (e) { alert('Erro de conexão. Tente novamente.'); }
+  btn.disabled = false; btn.innerHTML = txt;
+}
+function copiarPix(btn) {
+  const c = document.getElementById('pixCodigo'); c.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(c.value) : Promise.resolve(document.execCommand('copy')))
+    .then(() => { btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Código copiado!'; setTimeout(() => btn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copiar código Pix', 2500); });
+}
+
 async function pagar(url, btn) {
   window.planoAlvo = url.indexOf('mensal') >= 0 ? 'mensal' : (url.indexOf('pagar-mes') >= 0 ? 'mes' : 'anual');
   window.expiraAntes = '{{ tenant.expires_at.isoformat() if tenant.expires_at else '' }}';
@@ -289,7 +338,7 @@ async function pagar(url, btn) {
   btn.disabled = false; btn.innerHTML = txt;
 }
 
-function iniciarPollingUpgrade() {
+function iniciarPollingUpgrade(noPix) {
   let tentativas = 0;
   const iv = setInterval(async () => {
     tentativas++;
@@ -300,11 +349,11 @@ function iniciarPollingUpgrade() {
                                             : (d.plan === (window.planoAlvo || 'anual') && d.ativo);
       if (ok) {
         clearInterval(iv);
-        document.getElementById('upgradeMsg').textContent = '✅ Pagamento confirmado! Recarregando...';
+        document.getElementById(noPix ? 'pixStatus' : 'upgradeMsg').textContent = '✅ Pagamento confirmado! Recarregando...';
         setTimeout(() => location.reload(), 1500);
-      } else if (tentativas >= 60) {
+      } else if (tentativas >= (noPix ? 180 : 60)) {
         clearInterval(iv);
-        document.getElementById('upgradeMsg').textContent = 'Tempo esgotado. Atualize a página para verificar.';
+        document.getElementById(noPix ? 'pixStatus' : 'upgradeMsg').textContent = 'Tempo esgotado. Atualize a página para verificar.';
       }
     } catch(e) {}
   }, 5000);

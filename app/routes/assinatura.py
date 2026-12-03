@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, session
+from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, session, current_app
 from flask_login import login_required, current_user
 from app import db
 from app.models.tenant import Tenant
@@ -196,6 +196,41 @@ def pagar_mes():
     return jsonify({'redirect': result['response']['init_point']})
 
 
+@assinatura_bp.route('/pix/<tipo>', methods=['POST'])
+@login_required
+def gerar_pix(tipo):
+    """Gera o Pix direto (QR + copia e cola) sem abrir o Mercado Pago: sem conta e sem login."""
+    if current_user.is_employee:
+        return jsonify({'error': 'Sem permissão.'}), 403
+    if tipo not in ('mes', 'anual'):
+        return jsonify({'error': 'Plano inválido.'}), 400
+    tenant = current_user.tenant
+    if tipo == 'mes' and tenant.preapproval_id and tenant.is_active:
+        return jsonify({'error': 'Sua assinatura já é cobrada automaticamente no cartão.'}), 400
+    access_token = os.environ.get('MP_ACCESS_TOKEN', '')
+    if not access_token:
+        return jsonify({'error': 'Pagamento indisponível no momento.'}), 500
+    from app.routes.register import PLANOS
+    valor = PLANOS['mensal']['valor_mensal'] if tipo == 'mes' else PLANOS['anual']['valor_total']
+    base_url = os.environ.get('APP_BASE_URL', 'https://vendixapp.com.br')
+    import mercadopago
+    sdk = mercadopago.SDK(access_token)
+    try:
+        result = sdk.payment().create({
+            'transaction_amount': float(valor),
+            'description': 'Vendix Mensal — 30 dias' if tipo == 'mes' else 'Vendix Anual — 12 meses',
+            'payment_method_id': 'pix',
+            'payer': {'email': tenant.email},
+            'external_reference': f'mes_{tenant.id}' if tipo == 'mes' else f'upgrade_{tenant.id}',
+            'notification_url': f'{base_url}/assinar/webhook',
+        })
+        td = result['response']['point_of_interaction']['transaction_data']
+        return jsonify({'qr': td['qr_code'], 'img': td['qr_code_base64'], 'valor': valor})
+    except Exception as e:
+        current_app.logger.error(f'[pix assinatura] {e} {locals().get("result")}')
+        return jsonify({'error': 'Não foi possível gerar o Pix agora. Tente novamente ou pague no cartão.'}), 500
+
+
 @assinatura_bp.route('/upgrade-sucesso')
 @login_required
 def upgrade_sucesso():
@@ -203,7 +238,7 @@ def upgrade_sucesso():
     tenant = current_user.tenant
     # Tenta confirmar manualmente se o webhook ainda não chegou
     payment_id = request.args.get('collection_id') or request.args.get('payment_id')
-    if payment_id and tenant.plan != 'anual':
+    if payment_id and tenant.payment_id != str(payment_id):
         access_token = os.environ.get('MP_ACCESS_TOKEN', '')
         if access_token:
             try:
@@ -216,6 +251,7 @@ def upgrade_sucesso():
                     base = tenant.expires_at if tenant.expires_at and tenant.expires_at > datetime.now() else datetime.now()
                     tenant.expires_at = base + timedelta(days=365)
                     tenant.preapproval_id = None
+                    tenant.payment_id = str(payment_id)
                     db.session.commit()
             except Exception:
                 pass
