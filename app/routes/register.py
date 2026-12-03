@@ -365,6 +365,23 @@ def webhook():
             if not ext_ref:
                 return '', 200
 
+            # Pagamento avulso de 1 mês (Pix): +30 dias, sem cobrança automática
+            if ext_ref.startswith('mes_'):
+                try:
+                    tenant = Tenant.query.get(int(ext_ref.split('_')[1]))
+                    if tenant and tenant.payment_id != str(resource_id):
+                        if tenant.plan == 'trial':
+                            tenant.plan = 'mensal'
+                        tenant.status = 'active'
+                        tenant.subscription_cancelled = False
+                        base = tenant.expires_at if tenant.expires_at and tenant.expires_at > datetime.now() else datetime.now()
+                        tenant.expires_at = base + timedelta(days=30)
+                        tenant.payment_id = str(resource_id)
+                        db.session.commit()
+                except Exception as e:
+                    current_app.logger.error(f'[webhook mes] {e}')
+                return '', 200
+
             # Upgrade de mensal para anual (cliente já existente)
             if ext_ref.startswith('upgrade_'):
                 try:

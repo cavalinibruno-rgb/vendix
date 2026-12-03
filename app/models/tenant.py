@@ -48,6 +48,19 @@ class Tenant(db.Model):
         return self.business_type == 'lanchonete'
 
     @property
+    def dias_restantes(self):
+        if not self.expires_at:
+            return None
+        return (self.expires_at - datetime.now()).total_seconds() / 86400
+
+    @property
+    def aviso_renovar(self):
+        """Teste ou mensal pago no Pix (sem cobrança automática) vencendo em até 3 dias."""
+        d = self.dias_restantes
+        return (self.plan == 'trial' or (self.plan == 'mensal' and not self.preapproval_id)) \
+            and d is not None and 0 <= d <= 3 and self.status == 'active'
+
+    @property
     def is_active(self):
         if self.status != 'active':
             return False

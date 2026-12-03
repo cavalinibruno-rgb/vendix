@@ -599,6 +599,17 @@
 </div>
 
 <div class="main-content" id="mainContent">
+  {% if current_user.is_authenticated and not current_user.is_master and current_user.tenant and current_user.tenant.aviso_renovar %}
+  {% set _d = current_user.tenant.dias_restantes|round(0, 'ceil')|int %}
+  <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2 m-3 mb-0 py-2">
+    <div><i class="bi bi-alarm me-1"></i>
+      {{ 'Seu teste grátis' if current_user.tenant.plan == 'trial' else 'Seu acesso' }}
+      termina {{ 'hoje' if _d <= 0 else ('amanhã' if _d == 1 else 'em ' ~ _d ~ ' dias') }}.</div>
+    {% if not current_user.is_employee %}
+    <a href="{{ url_for('assinatura.index') }}" class="btn btn-sm btn-success fw-bold">{{ 'Escolher plano' if current_user.tenant.plan == 'trial' else 'Pagar próximo mês' }}</a>
+    {% endif %}
+  </div>
+  {% endif %}
   {% block content %}{% endblock %}
 </div>
 

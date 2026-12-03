@@ -162,6 +162,40 @@ def assinar_mensal():
     return jsonify({'redirect': result['response']['init_point']})
 
 
+@assinatura_bp.route('/pagar-mes', methods=['POST'])
+@login_required
+def pagar_mes():
+    """Pagamento avulso de 1 mês (Pix ou cartão à vista): libera 30 dias, sem cobrança automática."""
+    if current_user.is_employee:
+        return jsonify({'error': 'Sem permissão.'}), 403
+    tenant = current_user.tenant
+    if tenant.preapproval_id and tenant.is_active:
+        return jsonify({'error': 'Sua assinatura já é cobrada automaticamente no cartão.'}), 400
+    access_token = os.environ.get('MP_ACCESS_TOKEN', '')
+    if not access_token:
+        return jsonify({'error': 'Pagamento indisponível no momento.'}), 500
+    from app.routes.register import PLANOS
+    import mercadopago
+    sdk = mercadopago.SDK(access_token)
+    base_url = os.environ.get('APP_BASE_URL', 'https://vendixapp.com.br')
+    result = sdk.preference().create({
+        'items': [{'title': 'Vendix Mensal — 30 dias', 'quantity': 1,
+                   'unit_price': PLANOS['mensal']['valor_mensal'], 'currency_id': 'BRL'}],
+        'payer': {'email': tenant.email},
+        'back_urls': {'success': f'{base_url}/minha-assinatura/',
+                      'failure': f'{base_url}/minha-assinatura/',
+                      'pending': f'{base_url}/minha-assinatura/'},
+        'auto_return': 'approved',
+        'external_reference': f'mes_{tenant.id}',
+        'notification_url': f'{base_url}/assinar/webhook',
+        'statement_descriptor': 'VENDIX',
+        'payment_methods': {'installments': 1},
+    })
+    if result['status'] not in (200, 201):
+        return jsonify({'error': 'Erro ao criar pagamento. Tente novamente.'}), 500
+    return jsonify({'redirect': result['response']['init_point']})
+
+
 @assinatura_bp.route('/upgrade-sucesso')
 @login_required
 def upgrade_sucesso():
@@ -193,4 +227,5 @@ def upgrade_sucesso():
 @login_required
 def status_upgrade():
     tenant = current_user.tenant
-    return jsonify({'plan': tenant.plan, 'status': tenant.status, 'ativo': tenant.is_active})
+    return jsonify({'plan': tenant.plan, 'status': tenant.status, 'ativo': tenant.is_active,
+                    'expira': tenant.expires_at.isoformat() if tenant.expires_at else None})
