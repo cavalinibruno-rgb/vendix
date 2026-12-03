@@ -78,17 +78,18 @@
 </div>
 
 <div class="card-form">
-  <h2>Criar sua conta</h2>
-  <p class="sub">Escolha o plano e preencha os dados para começar.</p>
+  <h2>Teste grátis por 7 dias</h2>
+  <p class="sub">Sem cartão de crédito. Crie sua conta e comece a usar agora.</p>
 
   <!-- PLANOS -->
+  <div id="blocoPlanos" style="display:none;">
   <div class="plan-toggle">
     <div class="plan-opt {% if plano == 'mensal' %}active{% endif %}" onclick="selectPlan('mensal', this)">
       <div class="badge-best" style="visibility:hidden;">-</div>
       <div class="plan-label">Mensal</div>
       <div class="plan-price-wrap">
         <span class="plan-currency">R$</span>
-        <span class="plan-amount">199</span>
+        <span class="plan-amount">99</span>
         <span class="plan-cents">,90</span>
       </div>
       <div class="plan-price-sub">por mês</div>
@@ -98,13 +99,14 @@
       <div class="plan-label">Anual</div>
       <div class="plan-price-wrap">
         <span class="plan-currency">R$</span>
-        <span class="plan-amount">166</span>
-        <span class="plan-cents">,66</span>
+        <span class="plan-amount">82</span>
+        <span class="plan-cents">,50</span>
       </div>
-      <div class="plan-price-sub">12x · R$ 2.000,00/ano</div>
+      <div class="plan-price-sub">12x · R$ 990,00/ano</div>
     </div>
   </div>
 
+  </div>
   <input type="hidden" id="planoInput" value="{{ plano }}">
 
   <div class="mb-3">
@@ -126,12 +128,24 @@
 
   <div class="msg-error" id="msgError"></div>
 
+  <button class="btn-pagar" id="btnTeste" onclick="comecarTeste()">
+    <i class="bi bi-rocket-takeoff-fill me-2"></i>Começar teste grátis →
+  </button>
+  <div class="secure-note" id="notaTeste">
+    <i class="bi bi-shield-check"></i> 7 dias grátis · sem cartão · depois R$ 99,90/mês ou R$ 990/ano
+  </div>
+  <div style="text-align:center;margin-top:14px;" id="linkPagarJa">
+    <a href="#" onclick="mostrarPlanos();return false;" style="color:#888;font-size:.82rem;">Prefiro assinar agora</a>
+  </div>
+
+  <div id="blocoPagar" style="display:none;">
   <button class="btn-pagar" id="btnPagar" onclick="irParaPagamento()">
     <i class="bi bi-lock-fill me-2"></i>Ir para o pagamento →
   </button>
 
   <div class="secure-note">
     <i class="bi bi-shield-check"></i> Pagamento 100% seguro via Mercado Pago
+  </div>
   </div>
   <div class="back-link">
     Já tem conta? <a href="/login">Entrar no sistema</a>
@@ -166,6 +180,44 @@
 </style>
 
 <script>
+function mostrarPlanos() {
+  ['btnTeste', 'notaTeste', 'linkPagarJa'].forEach(i => document.getElementById(i).style.display = 'none');
+  document.getElementById('blocoPlanos').style.display = 'block';
+  document.getElementById('blocoPagar').style.display = 'block';
+  document.querySelector('.card-form h2').textContent = 'Assinar o Vendix';
+  document.querySelector('.card-form .sub').textContent = 'Escolha o plano e preencha os dados.';
+}
+{% if request.args.get('plano') %}document.addEventListener('DOMContentLoaded', mostrarPlanos);{% endif %}
+
+async function comecarTeste() {
+  const btn = document.getElementById('btnTeste');
+  const err = document.getElementById('msgError');
+  err.style.display = 'none';
+  const store_name = document.getElementById('storeName').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const senha = document.getElementById('senha').value;
+  const senhaConfirm = document.getElementById('senhaConfirm').value;
+  if (!store_name || !email || !senha || !senhaConfirm) { err.textContent = 'Preencha todos os campos.'; err.style.display = 'block'; return; }
+  if (senha.length < 8) { err.textContent = 'A senha precisa ter pelo menos 8 caracteres.'; err.style.display = 'block'; return; }
+  if (senha !== senhaConfirm) { err.textContent = 'As senhas não coincidem.'; err.style.display = 'block'; return; }
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Criando sua conta...';
+  const form = new FormData();
+  form.append('store_name', store_name); form.append('email', email); form.append('senha', senha);
+  try {
+    const r = await fetch('/assinar/teste', { method: 'POST', body: form });
+    const d = await r.json();
+    if (d.redirect) {
+      if (typeof fbq !== 'undefined') fbq('track', 'StartTrial', { value: 0, currency: 'BRL' });
+      location.href = d.redirect; return;
+    }
+    err.textContent = d.error || 'Erro ao criar a conta.';
+  } catch (e) { err.textContent = 'Erro de conexão. Tente novamente.'; }
+  err.style.display = 'block';
+  btn.disabled = false;
+  btn.innerHTML = '<i class="bi bi-rocket-takeoff-fill me-2"></i>Começar teste grátis →';
+}
+
 function selectPlan(plano, el) {
   document.querySelectorAll('.plan-opt').forEach(e => e.classList.remove('active'));
   el.classList.add('active');
@@ -194,7 +246,7 @@ async function irParaPagamento() {
     return;
   }
 
-  const valor = plano === 'anual' ? 2000.00 : 199.90;
+  const valor = plano === 'anual' ? 990.00 : 99.90;
   if (typeof fbq !== 'undefined') fbq('track', 'InitiateCheckout', { value: valor, currency: 'BRL', content_name: plano });
 
   btn.disabled = true;

@@ -88,7 +88,7 @@ def upgrade_anual():
         'items': [{
             'title': 'Vendix Anual — Upgrade',
             'quantity': 1,
-            'unit_price': 2000.00,
+            'unit_price': 990.00,
             'currency_id': 'BRL',
         }],
         'payer': {'email': tenant.email},
@@ -119,6 +119,46 @@ def upgrade_anual():
         except Exception:
             pass
 
+    return jsonify({'redirect': result['response']['init_point']})
+
+
+@assinatura_bp.route('/assinar-mensal', methods=['POST'])
+@login_required
+def assinar_mensal():
+    """Conta em teste (ou vencida) assina o plano mensal recorrente."""
+    if current_user.is_employee:
+        return jsonify({'error': 'Sem permissão.'}), 403
+    tenant = current_user.tenant
+    if tenant.plan == 'mensal' and tenant.preapproval_id and tenant.is_active:
+        return jsonify({'error': 'Você já tem a assinatura mensal ativa.'}), 400
+    access_token = os.environ.get('MP_ACCESS_TOKEN', '')
+    if not access_token:
+        return jsonify({'error': 'Pagamento indisponível no momento.'}), 500
+    from app.models.pending_registration import PendingRegistration
+    from app.routes.register import PLANOS
+    pending = PendingRegistration(store_name=tenant.store_name, email=tenant.email,
+                                  password_hash='-', plano='mensal', status='ativacao')
+    db.session.add(pending)
+    db.session.flush()
+    import mercadopago
+    sdk = mercadopago.SDK(access_token)
+    base_url = os.environ.get('APP_BASE_URL', 'https://vendixapp.com.br')
+    result = sdk.preapproval().create({
+        'reason': PLANOS['mensal']['nome'],
+        'external_reference': str(pending.id),
+        'payer_email': tenant.email,
+        'auto_recurring': {'frequency': 1, 'frequency_type': 'months',
+                           'transaction_amount': PLANOS['mensal']['valor_mensal'],
+                           'currency_id': 'BRL'},
+        'back_url': f'{base_url}/minha-assinatura/',
+        'status': 'pending',
+        'notification_url': f'{base_url}/assinar/webhook',
+    })
+    if result['status'] not in (200, 201):
+        db.session.rollback()
+        return jsonify({'error': 'Erro ao criar assinatura. Tente novamente.'}), 500
+    pending.preference_id = result['response']['id']
+    db.session.commit()
     return jsonify({'redirect': result['response']['init_point']})
 
 
@@ -153,4 +193,4 @@ def upgrade_sucesso():
 @login_required
 def status_upgrade():
     tenant = current_user.tenant
-    return jsonify({'plan': tenant.plan, 'status': tenant.status})
+    return jsonify({'plan': tenant.plan, 'status': tenant.status, 'ativo': tenant.is_active})

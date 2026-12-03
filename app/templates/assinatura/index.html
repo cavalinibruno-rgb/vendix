@@ -39,13 +39,17 @@
           <div class="fs-5 fw-bold">
             {% if tenant.plan == 'anual' %}
               <i class="bi bi-star-fill text-warning me-1"></i>Vendix Anual
+            {% elif tenant.plan == 'trial' %}
+              <i class="bi bi-gift text-success me-1"></i>Teste grátis (7 dias)
             {% else %}
               <i class="bi bi-arrow-repeat text-info me-1"></i>Vendix Mensal
             {% endif %}
           </div>
         </div>
         <div class="text-end">
-          {% if tenant.status == 'active' %}
+          {% if not tenant.is_active and tenant.status == 'active' %}
+            <span class="badge bg-danger">{{ 'Teste encerrado' if tenant.plan == 'trial' else 'Vencido' }}</span>
+          {% elif tenant.status == 'active' %}
             <span class="badge bg-success">Ativo</span>
           {% elif tenant.status == 'suspended' %}
             <span class="badge bg-warning text-dark">Suspenso</span>
@@ -78,10 +82,13 @@
           <div class="p-3 rounded" style="background:rgba(255,255,255,.04);">
             <div class="text-muted small mb-1">Valor</div>
             <div class="fw-semibold">
-              {% if tenant.plan == 'anual' %}
-                R$ 166,66<span class="text-muted fw-normal">/mês</span>
+              {% set novo = tenant.created_at and tenant.created_at.strftime('%Y-%m-%d') >= '2026-12-03' %}
+              {% if tenant.plan == 'trial' %}
+                Grátis
+              {% elif tenant.plan == 'anual' %}
+                {{ 'R$ 82,50' if novo else 'R$ 166,66' }}<span class="text-muted fw-normal">/mês</span>
               {% else %}
-                R$ 199,90<span class="text-muted fw-normal">/mês</span>
+                {{ 'R$ 99,90' if novo else 'R$ 199,90' }}<span class="text-muted fw-normal">/mês</span>
               {% endif %}
             </div>
           </div>
@@ -92,6 +99,8 @@
             <div class="fw-semibold">
               {% if tenant.plan == 'anual' %}
                 Anual (12x)
+              {% elif tenant.plan == 'trial' %}
+                Sem cobrança
               {% else %}
                 Mensal automática
               {% endif %}
@@ -102,7 +111,35 @@
     </div>
   </div>
 
-  {% if tenant.plan == 'mensal' and tenant.status == 'active' %}
+  {% if tenant.plan == 'trial' or (tenant.status == 'active' and not tenant.is_active) %}
+  <!-- Escolher plano (teste grátis ou vencido) -->
+  <div class="card mb-4" style="border:1px solid rgba(201,168,76,.4);">
+    <div class="card-body">
+      <div class="fw-bold mb-1">{{ 'Gostou do Vendix? Escolha seu plano' if tenant.is_active else 'Escolha um plano para continuar' }}</div>
+      <div class="text-muted small mb-3">O acesso libera na hora em que o pagamento é confirmado. Seus dados ficam todos salvos.</div>
+      <div class="row g-3">
+        <div class="col-sm-6">
+          <div class="p-3 rounded h-100 d-flex flex-column" style="background:rgba(255,255,255,.04);">
+            <div class="text-muted small">Mensal</div>
+            <div class="fs-4 fw-bold">R$ 99,90<span class="fs-6 text-muted fw-normal">/mês</span></div>
+            <div class="text-muted small mb-3">Cobrança automática, cancele quando quiser</div>
+            <button class="btn btn-outline-light fw-bold mt-auto" id="btnMensal" onclick="pagar('{{ url_for('assinatura.assinar_mensal') }}', this)">Assinar mensal</button>
+          </div>
+        </div>
+        <div class="col-sm-6">
+          <div class="p-3 rounded h-100 d-flex flex-column" style="background:rgba(201,168,76,.08);border:1px solid rgba(201,168,76,.35);">
+            <div class="small" style="color:#c9a84c;">🏆 Anual · melhor valor</div>
+            <div class="fs-4 fw-bold">12x R$ 82,50</div>
+            <div class="text-muted small mb-3">ou R$ 990,00 à vista</div>
+            <button class="btn btn-success fw-bold mt-auto" onclick="pagar('{{ url_for('assinatura.upgrade_anual') }}', this)">Assinar anual</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if tenant.plan == 'mensal' and tenant.is_active %}
   <!-- Upgrade para anual -->
   <div class="card mb-4 border-warning" style="border-color:rgba(201,168,76,.4) !important;">
     <div class="card-body">
@@ -111,7 +148,7 @@
         <div class="flex-grow-1">
           <div class="fw-bold mb-1">Migrar para o Plano Anual</div>
           <div class="text-muted small mb-3">
-            Pague <strong>R$ 166,66/mês</strong> (12x de R$ 166,66 = R$ 2.000,00) e economize R$ 398,80 por ano.
+            Pague <strong>12x de R$ 82,50</strong> (R$ 990,00 no ano) e economize em relação ao mensal.
             A assinatura mensal é cancelada automaticamente.
           </div>
           <button class="btn btn-success fw-bold" id="btnUpgrade" onclick="fazerUpgrade()">
@@ -123,7 +160,7 @@
   </div>
   {% endif %}
 
-  {% if tenant.status == 'active' %}
+  {% if tenant.is_active and tenant.plan != 'trial' %}
   <!-- Cancelamento -->
   <div class="card border-danger" style="border-color:rgba(220,53,69,.3) !important;">
     <div class="card-body">
@@ -216,6 +253,25 @@ async function fazerUpgrade() {
   }
 }
 
+async function pagar(url, btn) {
+  window.planoAlvo = url.indexOf('mensal') >= 0 ? 'mensal' : 'anual';
+  const txt = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Aguarde...';
+  try {
+    const r = await fetch(url, { method: 'POST' });
+    const d = await r.json();
+    if (d.redirect) {
+      window.open(d.redirect, '_blank');
+      document.getElementById('telaUpgrade').style.display = 'flex';
+      iniciarPollingUpgrade();
+      return;
+    }
+    alert(d.error || 'Erro ao processar. Tente novamente.');
+  } catch (e) { alert('Erro de conexão. Tente novamente.'); }
+  btn.disabled = false; btn.innerHTML = txt;
+}
+
 function iniciarPollingUpgrade() {
   let tentativas = 0;
   const iv = setInterval(async () => {
@@ -223,7 +279,7 @@ function iniciarPollingUpgrade() {
     try {
       const r = await fetch('{{ url_for("assinatura.status_upgrade") }}');
       const d = await r.json();
-      if (d.plan === 'anual') {
+      if (d.plan === (window.planoAlvo || 'anual') && d.ativo) {
         clearInterval(iv);
         document.getElementById('upgradeMsg').textContent = '✅ Upgrade confirmado! Recarregando...';
         setTimeout(() => location.reload(), 1500);

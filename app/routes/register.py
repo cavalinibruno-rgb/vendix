@@ -42,19 +42,21 @@ def _send_meta_event(event_name, email=None, value=None, currency='BRL', content
     except Exception as e:
         current_app.logger.warning(f'[meta_capi] {e}')
 
-# Mensal: R$199,90/mês sem fidelidade
-# Anual:  R$2.000 (12x de R$166,66) com fidelidade de 12 meses
+# Mensal: R$99,90/mês sem fidelidade
+# Anual:  R$990 (12x de R$82,50) com fidelidade de 12 meses
+# Teste:  7 dias grátis sem cartão (plan='trial')
+DIAS_TESTE = 7
 PLANOS = {
     'mensal': {
         'nome': 'Vendix Mensal',
-        'valor_mensal': 199.90,
+        'valor_mensal': 99.90,
         'frequencia': 1,
         'dias': 30,
         'tipo': 'assinatura',   # cobrança recorrente via preapproval
     },
     'anual': {
         'nome': 'Vendix Anual',
-        'valor_total': 2000.00,
+        'valor_total': 990.00,
         'dias': 365,
         'tipo': 'avista',       # pagamento único via Checkout Pro
     },
@@ -111,6 +113,19 @@ def _criar_conta(pending, preapproval_id=None):
     _send_meta_event('Purchase', email=pending.email, value=valor, content_name=pending.plano)
 
 
+def _ativar_mensal(pending, preapproval_id):
+    """Conta em teste assinou o mensal: vira 'mensal'. Os 30 dias entram pelo pagamento."""
+    tenant = Tenant.query.filter_by(email=pending.email).first()
+    if tenant:
+        tenant.plan = 'mensal'
+        tenant.status = 'active'
+        tenant.subscription_cancelled = False
+        if preapproval_id:
+            tenant.preapproval_id = preapproval_id
+    pending.status = 'created'
+    db.session.commit()
+
+
 def _renovar_conta(pending):
     """Renova a data de expiração quando um pagamento recorrente é confirmado."""
     tenant = Tenant.query.filter_by(email=pending.email).first()
@@ -128,6 +143,41 @@ def _renovar_conta(pending):
 def form():
     plano = request.args.get('plano', 'mensal')
     return render_template('register/assinar.html', plano=plano)
+
+
+@register_bp.route('/teste', methods=['POST'])
+@csrf.exempt
+@limiter.limit("3 per minute; 10 per hour")
+def teste():
+    """Cria a conta em teste grátis (7 dias, sem cartão) e já entra no sistema."""
+    from werkzeug.security import generate_password_hash
+    from flask_login import login_user
+    store_name = request.form.get('store_name', '').strip()
+    email      = request.form.get('email', '').strip().lower()
+    senha      = request.form.get('senha', '').strip()
+    if not store_name or not email or len(senha) < 8 or '@' not in email:
+        return jsonify({'error': 'Preencha todos os campos. Senha mínima: 8 caracteres.'}), 400
+    if Tenant.query.filter_by(email=email).first():
+        return jsonify({'error': 'E-mail já cadastrado. Acesse o sistema para entrar.'}), 400
+    tenant = Tenant(
+        slug=_make_slug(store_name), store_name=store_name, email=email,
+        plan='trial', status='active',
+        expires_at=datetime.now() + timedelta(days=DIAS_TESTE),
+        profile_complete=False,
+    )
+    db.session.add(tenant)
+    db.session.flush()
+    from app.seed import seed_categorias_nativas
+    seed_categorias_nativas(tenant.id)
+    user = User(tenant_id=tenant.id, username='admin', email=email,
+                display_name=store_name, role='admin',
+                password_hash=generate_password_hash(senha))
+    db.session.add(user)
+    db.session.commit()
+    _send_meta_event('StartTrial', email=email, value=0, content_name='trial',
+                     client_ip=request.remote_addr, user_agent=request.headers.get('User-Agent'))
+    login_user(user)
+    return jsonify({'redirect': '/'})
 
 
 @register_bp.route('/checkout', methods=['POST'])
@@ -301,6 +351,8 @@ def webhook():
             if pending and pending.status == 'pending':
                 pending.payment_id = str(resource_id)
                 _criar_conta(pending, preapproval_id=str(resource_id))
+            elif pending and pending.status == 'ativacao':
+                _ativar_mensal(pending, str(resource_id))
 
         elif topic == 'payment':
             resp = sdk.payment().get(resource_id)
@@ -335,6 +387,9 @@ def webhook():
                 pending = None
             if not pending:
                 return '', 200
+            if pending.status == 'ativacao':
+                # 1ª cobrança da conta em teste chegou antes do aviso da assinatura
+                _ativar_mensal(pending, None)
             if pending.status == 'pending':
                 # Pagamento único (anual) → cria conta
                 pending.payment_id = str(resource_id)

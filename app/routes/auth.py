@@ -110,6 +110,10 @@ def login():
                 session['master_next']       = _safe_next(next_url)
                 return redirect(url_for('auth.verificar_2fa'))
             tenant = Tenant.query.get(user.tenant_id)
+            if tenant and tenant.plan == 'trial' and tenant.status == 'active' and not tenant.is_active:
+                session.pop("loja_ativa", None)
+                login_user(user, remember=remember)
+                return redirect(url_for('assinatura.index'))
             if not tenant or not tenant.is_active:
                 flash('Sua assinatura está suspensa. Entre em contato com o suporte.', 'danger')
                 return render_template('auth/login.html')
@@ -230,6 +234,8 @@ def session_status():
     if current_user.is_master:
         return jsonify({'active': True})
     tenant = current_user.tenant
+    if tenant and tenant.plan == 'trial' and tenant.status == 'active' and not current_user.is_employee:
+        return jsonify({'active': True})
     if not tenant or not tenant.is_active:
         return jsonify({'active': False, 'reason': 'expired'})
     return jsonify({'active': True})

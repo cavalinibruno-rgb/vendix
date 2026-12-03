@@ -15,8 +15,8 @@ import unicodedata
 master_bp = Blueprint('master', __name__, url_prefix='/master')
 
 # Preços dos planos (edite aqui conforme necessário)
-PRECO_MENSAL = 199.90
-PRECO_ANUAL  = 2000.00
+PRECO_MENSAL = 99.90
+PRECO_ANUAL  = 990.00
 
 def master_required(f):
     @wraps(f)

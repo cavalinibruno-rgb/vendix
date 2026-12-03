@@ -468,7 +468,7 @@ def create_app():
         from flask import request as req, redirect, url_for
         from flask_login import current_user, logout_user
         rotas_liberadas = {'auth.login', 'auth.logout', 'static', 'main.index',
-                           'register.form', 'register.checkout', 'register.webhook',
+                           'register.form', 'register.checkout', 'register.teste', 'register.webhook',
                            'register.sucesso', 'register.status', 'register.falha',
                            'register.pendente', 'download.pagina', 'download.arquivo',
                            'download.latest_yml', 'download.update_file'}
@@ -483,6 +483,13 @@ def create_app():
             session.pop('loja_ativa', None)
             flash(f'A assinatura da filial "{tenant.store_name}" venceu. Renove para continuar usando essa loja.', 'warning')
             return redirect(url_for('dashboard.index'))
+        if tenant and not tenant.is_active and tenant.plan == 'trial' \
+                and not getattr(current_user, 'is_employee', False):
+            if (req.endpoint or '').startswith('assinatura.') or req.endpoint == 'auth.session_status':
+                return
+            from flask import flash
+            flash('Seu teste grátis de 7 dias terminou. Escolha um plano para continuar usando o Vendix.', 'warning')
+            return redirect(url_for('assinatura.index'))
         if tenant and not tenant.is_active:
             logout_user()
             from flask import flash
