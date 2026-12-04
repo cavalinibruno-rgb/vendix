@@ -49,6 +49,14 @@ class Tenant(db.Model):
         return self.business_type == 'lanchonete'
 
     @property
+    def assinou_pelo_site(self):
+        """Loja que veio do cadastro do site (teste grátis ou checkout). Lojas criadas pelo master ficam de fora."""
+        if self.get_settings().get('origem') == 'site':
+            return True
+        from app.models.pending_registration import PendingRegistration
+        return PendingRegistration.query.filter_by(email=self.email, status='created').first() is not None
+
+    @property
     def dias_restantes(self):
         if not self.expires_at:
             return None

@@ -17,7 +17,11 @@ def index():
     tenant = current_user.tenant
     aguardando_upgrade = session.pop('upgrade_pending_id', None)
     dentro_garantia = _dentro_garantia(tenant)
-    return render_template('assinatura/index.html', tenant=tenant,
+    matriz = _matriz_atual()
+    filiais = Tenant.query.filter_by(matriz_id=matriz.id).order_by(Tenant.created_at).all() if matriz else []
+    filiais_sig = '|'.join(f'{f.id}:{f.expires_at}' for f in filiais)
+    return render_template('assinatura/index.html', tenant=tenant, matriz=matriz,
+                           filiais=filiais, filiais_sig=filiais_sig,
                            aguardando_upgrade=aguardando_upgrade,
                            dentro_garantia=dentro_garantia)
 
@@ -241,6 +245,84 @@ def gerar_pix(tipo):
         return jsonify({'error': 'Não foi possível gerar o Pix agora. Tente novamente ou pague no cartão.'}), 500
 
 
+def _matriz_atual():
+    return Tenant.query.get(getattr(current_user, 'matriz_id', None) or current_user.tenant_id)
+
+
+@assinatura_bp.route('/filial/pagar', methods=['POST'])
+@login_required
+def filial_pagar():
+    """Dono cria (ou renova) uma filial pagando no Pix (QR no Vendix) ou no cartão (Mercado Pago)."""
+    if current_user.is_employee or current_user.role != 'admin':
+        return jsonify({'error': 'Sem permissão.'}), 403
+    matriz = _matriz_atual()
+    if not matriz or matriz.matriz_id:
+        return jsonify({'error': 'Loja principal não encontrada.'}), 400
+    if not matriz.assinou_pelo_site:
+        return jsonify({'error': 'Para adicionar filiais, fale com o suporte do Vendix.'}), 400
+    if matriz.plan == 'trial' or not matriz.is_active:
+        return jsonify({'error': 'Assine o plano da sua loja principal antes de adicionar filiais.'}), 400
+    plano  = request.form.get('plano', 'mensal')
+    metodo = request.form.get('metodo', 'pix')
+    if plano not in ('mensal', 'anual') or metodo not in ('pix', 'cartao'):
+        return jsonify({'error': 'Opção inválida.'}), 400
+    access_token = os.environ.get('MP_ACCESS_TOKEN', '')
+    if not access_token:
+        return jsonify({'error': 'Pagamento indisponível no momento.'}), 500
+    from app.routes.register import PRECO_FILIAL
+    from app.models.pending_registration import PendingRegistration
+    valor = PRECO_FILIAL[plano]
+
+    filial_id = request.form.get('filial_id', type=int)
+    if filial_id:                                   # renovação
+        filial = Tenant.query.get(filial_id)
+        if not filial or filial.matriz_id != matriz.id:
+            return jsonify({'error': 'Filial não encontrada.'}), 404
+        ext_ref = f'filialrenova_{filial.id}_{plano}'
+        titulo = f'Vendix Filial {filial.store_name} — ' + ('12 meses' if plano == 'anual' else '30 dias')
+    else:                                           # filial nova
+        nome = (request.form.get('nome') or '').strip()[:128]
+        if len(nome) < 2:
+            return jsonify({'error': 'Informe o nome da filial.'}), 400
+        pending = PendingRegistration(store_name=nome, email=matriz.email,
+                                      password_hash='copiar' if request.form.get('copiar') == '1' else 'nao',
+                                      plano='filial_' + plano, status='filial')
+        db.session.add(pending)
+        db.session.flush()
+        ext_ref = f'filial_{pending.id}'
+        titulo = f'Vendix Filial {nome} — ' + ('12 meses' if plano == 'anual' else '30 dias')
+
+    import mercadopago
+    sdk = mercadopago.SDK(access_token)
+    base_url = os.environ.get('APP_BASE_URL', 'https://vendixapp.com.br')
+    try:
+        if metodo == 'pix':
+            result = sdk.payment().create({
+                'transaction_amount': float(valor), 'description': titulo, 'payment_method_id': 'pix',
+                'payer': {'email': matriz.email}, 'external_reference': ext_ref,
+                'notification_url': f'{base_url}/assinar/webhook',
+            })
+            td = result['response']['point_of_interaction']['transaction_data']
+            db.session.commit()
+            return jsonify({'qr': td['qr_code'], 'img': td['qr_code_base64'], 'valor': valor})
+        result = sdk.preference().create({
+            'items': [{'title': titulo, 'quantity': 1, 'unit_price': float(valor), 'currency_id': 'BRL'}],
+            'payer': {'email': matriz.email},
+            'back_urls': {k: f'{base_url}/minha-assinatura/' for k in ('success', 'failure', 'pending')},
+            'auto_return': 'approved', 'external_reference': ext_ref,
+            'notification_url': f'{base_url}/assinar/webhook', 'statement_descriptor': 'VENDIX',
+            'payment_methods': {'installments': 12 if plano == 'anual' else 1},
+        })
+        if result['status'] not in (200, 201):
+            raise RuntimeError(result)
+        db.session.commit()
+        return jsonify({'redirect': result['response']['init_point']})
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f'[filial pagar] {e}')
+        return jsonify({'error': 'Não foi possível gerar o pagamento agora. Tente novamente.'}), 500
+
+
 @assinatura_bp.route('/upgrade-sucesso')
 @login_required
 def upgrade_sucesso():
@@ -274,5 +356,8 @@ def upgrade_sucesso():
 @login_required
 def status_upgrade():
     tenant = current_user.tenant
+    matriz = _matriz_atual()
+    filiais = Tenant.query.filter_by(matriz_id=matriz.id).all() if matriz else []
     return jsonify({'plan': tenant.plan, 'status': tenant.status, 'ativo': tenant.is_active,
-                    'expira': tenant.expires_at.isoformat() if tenant.expires_at else None})
+                    'expira': tenant.expires_at.isoformat() if tenant.expires_at else None,
+                    'filiais': '|'.join(f'{f.id}:{f.expires_at}' for f in filiais)})

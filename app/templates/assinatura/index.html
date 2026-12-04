@@ -177,6 +177,50 @@
   </div>
   {% endif %}
 
+  {% if matriz and matriz.assinou_pelo_site and not tenant.is_filial and tenant.is_active and tenant.plan != 'trial' %}
+  <!-- Filiais -->
+  <div class="card mb-4">
+    <div class="card-body">
+      <div class="fw-bold mb-1"><i class="bi bi-diagram-3 me-1 text-warning"></i>Filiais</div>
+      <div class="text-muted small mb-3">Cada filial tem estoque, caixa e funcionários próprios. Você entra com o mesmo login e troca de loja pelo seletor no topo.
+        <strong>R$ 69,90/mês</strong> ou <strong>R$ 690/ano</strong> (12x R$ 57,50) por filial.</div>
+      {% for f in filiais %}
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 p-2 mb-2 rounded" style="background:rgba(255,255,255,.04);">
+        <div>
+          <div class="fw-semibold">{{ f.store_name }}</div>
+          <div class="small {{ 'text-danger' if not f.is_active else 'text-muted' }}">
+            {{ 'Vencida em' if not f.is_active else 'Vence em' }} {{ f.expires_at.strftime('%d/%m/%Y') if f.expires_at else '—' }}
+            · {{ 'Anual' if f.plan == 'anual' else 'Mensal' }}</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-sm btn-success fw-bold" onclick="pagarFilial({filial_id: {{ f.id }}, plano: 'mensal', metodo: 'pix'}, this)"><i class="bi bi-qr-code me-1"></i>1 mês no Pix</button>
+          <button class="btn btn-sm btn-outline-success fw-bold" onclick="pagarFilial({filial_id: {{ f.id }}, plano: 'anual', metodo: 'pix'}, this)">1 ano no Pix</button>
+          <button class="btn btn-sm btn-primary fw-bold" onclick="pagarFilial({filial_id: {{ f.id }}, plano: document.getElementById('pf{{ f.id }}').value, metodo: 'cartao'}, this)"><i class="bi bi-credit-card me-1"></i>Cartão</button>
+          <select id="pf{{ f.id }}" class="form-select form-select-sm" style="width:auto;"><option value="mensal">mês</option><option value="anual">ano (12x)</option></select>
+        </div>
+      </div>
+      {% endfor %}
+      <div class="p-3 rounded mt-2" style="border:1px dashed rgba(201,168,76,.45);">
+        <div class="fw-semibold mb-2"><i class="bi bi-plus-circle me-1"></i>Adicionar filial</div>
+        <input id="filNome" class="form-control mb-2" placeholder="Nome da filial (ex.: Depósito do João — Centro)" maxlength="128">
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" id="filCopiar" checked>
+          <label class="form-check-label small" for="filCopiar">Copiar os produtos da loja principal (com estoque zerado)</label>
+        </div>
+        <select id="filPlano" class="form-select mb-2">
+          <option value="mensal">Mensal · R$ 69,90</option>
+          <option value="anual">Anual · R$ 690 (ou 12x R$ 57,50 no cartão)</option>
+        </select>
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-success fw-bold" onclick="novaFilial('pix', this)"><i class="bi bi-qr-code me-1"></i>Pagar no Pix e criar</button>
+          <button class="btn btn-primary fw-bold" onclick="novaFilial('cartao', this)"><i class="bi bi-credit-card me-1"></i>Pagar no cartão e criar</button>
+        </div>
+        <div class="text-muted small mt-2">A filial é criada assim que o pagamento é confirmado.</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   {% if tenant.is_active and tenant.plan != 'trial' %}
   <!-- Cancelamento -->
   <div class="card border-danger" style="border-color:rgba(220,53,69,.3) !important;">
@@ -300,17 +344,46 @@ async function pix(tipo, btn) {
     const r = await fetch('/minha-assinatura/pix/' + tipo, { method: 'POST' });
     const d = await r.json();
     if (d.qr) {
-      document.getElementById('pixImg').src = 'data:image/png;base64,' + d.img;
-      document.getElementById('pixCodigo').value = d.qr;
-      document.getElementById('pixValor').textContent = 'R$ ' + Number(d.valor).toFixed(2).replace('.', ',');
-      document.getElementById('pixStatus').textContent = 'Aguardando pagamento...';
-      new bootstrap.Modal(document.getElementById('modalPix')).show();
       window.planoAlvo = 'mes';
       window.expiraAntes = '{{ tenant.expires_at.isoformat() if tenant.expires_at else '' }}';
-      iniciarPollingUpgrade(true);
+      abrirPix(d);
     } else alert(d.error || 'Erro ao gerar o Pix.');
   } catch (e) { alert('Erro de conexão. Tente novamente.'); }
   btn.disabled = false; btn.innerHTML = txt;
+}
+function abrirPix(d) {
+  document.getElementById('pixImg').src = 'data:image/png;base64,' + d.img;
+  document.getElementById('pixCodigo').value = d.qr;
+  document.getElementById('pixValor').textContent = 'R$ ' + Number(d.valor).toFixed(2).replace('.', ',');
+  document.getElementById('pixStatus').textContent = 'Aguardando pagamento...';
+  new bootstrap.Modal(document.getElementById('modalPix')).show();
+  iniciarPollingUpgrade(true);
+}
+async function pagarFilial(dados, btn) {
+  const txt = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Aguarde...';
+  const form = new FormData();
+  Object.entries(dados).forEach(([k, v]) => form.append(k, v));
+  try {
+    const r = await fetch('{{ url_for("assinatura.filial_pagar") }}', { method: 'POST', body: form });
+    const d = await r.json();
+    window.planoAlvo = 'filial';
+    window.filiaisAntes = '{{ filiais_sig }}';
+    if (d.qr) abrirPix(d);
+    else if (d.redirect) {
+      window.open(d.redirect, '_blank');
+      document.getElementById('telaUpgrade').style.display = 'flex';
+      iniciarPollingUpgrade();
+    } else alert(d.error || 'Erro ao processar. Tente novamente.');
+  } catch (e) { alert('Erro de conexão. Tente novamente.'); }
+  btn.disabled = false; btn.innerHTML = txt;
+}
+function novaFilial(metodo, btn) {
+  const nome = document.getElementById('filNome').value.trim();
+  if (nome.length < 2) { alert('Informe o nome da filial.'); return; }
+  pagarFilial({ nome, metodo, plano: document.getElementById('filPlano').value,
+                copiar: document.getElementById('filCopiar').checked ? '1' : '0' }, btn);
 }
 function copiarPix(btn) {
   const c = document.getElementById('pixCodigo'); c.select();
@@ -345,7 +418,8 @@ function iniciarPollingUpgrade(noPix) {
     try {
       const r = await fetch('{{ url_for("assinatura.status_upgrade") }}');
       const d = await r.json();
-      const ok = window.planoAlvo === 'mes' ? (d.ativo && d.expira && d.expira !== window.expiraAntes)
+      const ok = window.planoAlvo === 'filial' ? (d.filiais !== window.filiaisAntes)
+               : window.planoAlvo === 'mes' ? (d.ativo && d.expira && d.expira !== window.expiraAntes)
                                             : (d.plan === (window.planoAlvo || 'anual') && d.ativo);
       if (ok) {
         clearInterval(iv);

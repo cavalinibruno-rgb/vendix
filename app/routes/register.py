@@ -46,6 +46,8 @@ def _send_meta_event(event_name, email=None, value=None, currency='BRL', content
 # Anual:  R$990 (12x de R$82,50) com fidelidade de 12 meses
 # Teste:  7 dias grátis sem cartão (plan='trial')
 DIAS_TESTE = 7
+# Filial: R$69,90/mês ou R$690/ano (12x R$57,50), paga pelo dono dentro do sistema
+PRECO_FILIAL = {'mensal': 69.90, 'anual': 690.00}
 PLANOS = {
     'mensal': {
         'nome': 'Vendix Mensal',
@@ -93,6 +95,7 @@ def _criar_conta(pending, preapproval_id=None):
         payment_id=pending.payment_id,
         paid_at=datetime.now(),
         profile_complete=False,
+        settings='{"origem": "site"}',
     )
     db.session.add(tenant)
     db.session.flush()
@@ -112,6 +115,37 @@ def _criar_conta(pending, preapproval_id=None):
     valor = PLANOS.get(pending.plano, PLANOS['mensal']).get('valor_total') or \
             PLANOS.get(pending.plano, PLANOS['mensal']).get('valor_mensal')
     _send_meta_event('Purchase', email=pending.email, value=valor, content_name=pending.plano)
+
+
+def _pagamento_filial(ext_ref, payment_id, valor):
+    """Aplica um pagamento de filial. Idempotente pelo id do pagamento (Pagamento.mp_payment_id)."""
+    from app.models.pagamento import Pagamento
+    if Pagamento.query.filter_by(mp_payment_id=payment_id).first():
+        return
+    if ext_ref.startswith('filialrenova_'):
+        _, filial_id, plano = ext_ref.split('_')
+        filial = Tenant.query.get(int(filial_id))
+        if not filial or not filial.matriz_id:
+            return
+        base = filial.expires_at if filial.expires_at and filial.expires_at > datetime.now() else datetime.now()
+        filial.expires_at = base + timedelta(days=365 if plano == 'anual' else 30)
+        filial.plan = plano
+        filial.status = 'active'
+    else:
+        pending = PendingRegistration.query.get(int(ext_ref.split('_')[1]))
+        if not pending or pending.status != 'filial':
+            return
+        matriz = Tenant.query.filter_by(email=pending.email).first()
+        if not matriz or matriz.matriz_id:
+            return
+        from app.routes.empresa import criar_filial
+        plano = 'anual' if pending.plano == 'filial_anual' else 'mensal'
+        filial = criar_filial(matriz, pending.store_name, pending.password_hash == 'copiar',
+                              plano=plano, dias=365 if plano == 'anual' else 30)
+        pending.status = 'created'
+    db.session.add(Pagamento(tenant_id=filial.id, valor=float(valor or PRECO_FILIAL[plano]), plano=plano,
+                             mp_payment_id=payment_id, observacao='Filial paga pelo dono no sistema'))
+    db.session.commit()
 
 
 def _ativar_mensal(pending, preapproval_id):
@@ -165,6 +199,7 @@ def teste():
         plan='trial', status='active',
         expires_at=datetime.now() + timedelta(days=DIAS_TESTE),
         profile_complete=False,
+        settings='{"origem": "site"}',
     )
     db.session.add(tenant)
     db.session.flush()
@@ -364,6 +399,15 @@ def webhook():
                 return '', 200
             ext_ref = p.get('external_reference') or ''
             if not ext_ref:
+                return '', 200
+
+            # Filial nova ou renovação de filial (paga pelo dono no sistema)
+            if ext_ref.startswith('filial_') or ext_ref.startswith('filialrenova_'):
+                try:
+                    _pagamento_filial(ext_ref, str(resource_id), p.get('transaction_amount'))
+                except Exception as e:
+                    db.session.rollback()
+                    current_app.logger.error(f'[webhook filial] {e}')
                 return '', 200
 
             # Pagamento avulso de 1 mês (Pix): +30 dias, sem cobrança automática
