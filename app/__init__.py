@@ -494,9 +494,8 @@ def create_app():
         if tenant and not tenant.is_active:
             logout_user()
             from flask import flash
-            if tenant.status == 'suspended' and tenant.subscription_cancelled:
-                flash('Assinatura cancelada. Se houve reembolso, o valor volta para a forma de pagamento usada.', 'warning')
-            else:
+            if not (tenant.status == 'suspended' and tenant.subscription_cancelled):
+                # cancelada na garantia: a mensagem do cancelamento já foi mostrada
                 flash('Sua assinatura venceu. Renove para continuar acessando.', 'warning')
             return redirect(url_for('auth.login'))
 
