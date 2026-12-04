@@ -425,6 +425,7 @@ def create_app():
     from app.routes.download import download_bp
     from app.routes.insumos import insumos_bp
     from app.routes.empresa import empresa_bp
+    from app.routes.ajuda import ajuda_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
@@ -449,6 +450,7 @@ def create_app():
     app.register_blueprint(download_bp)
     app.register_blueprint(insumos_bp)
     app.register_blueprint(empresa_bp)
+    app.register_blueprint(ajuda_bp)
 
     # Blueprints que o master (admin do sistema) pode acessar.
     # O master não tem loja própria, então é bloqueado das telas internas de loja.
@@ -543,6 +545,18 @@ def create_app():
             return jsonify(erro='Muitas requisições. Tente novamente em instantes.'), 429
         from flask import render_template
         return render_template('errors/429.html'), 429
+
+    @app.context_processor
+    def inject_guia():
+        """Primeiro acesso guiado: só no dashboard."""
+        from flask import request as _r
+        if _r.endpoint != 'dashboard.index':
+            return {}
+        try:
+            from app.routes.ajuda import passos_guia
+            return {'guia_passos': passos_guia()}
+        except Exception:
+            return {}
 
     @app.context_processor
     def inject_app_version():

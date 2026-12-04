@@ -515,11 +515,58 @@ def editar(product_id):
     packs_existentes = Product.query.filter_by(
         tenant_id=tenant_id(), pack_parent_id=product.id
     ).order_by(Product.pack_qty).all()
+    ligaveis = _produtos_ligaveis(product) if product.pack_parent_id is None else []
     return render_template('products/form.html', types=types, brands=brands, product=product,
+                           ligaveis=ligaveis,
                            existing_components=existing_components,
                            composicao_json=json.dumps(existing_composicao),
                            packs_existentes=packs_existentes,
                            return_qs=request.query_string.decode())
+
+def _produtos_ligaveis(unidade):
+    """Produtos avulsos que podem virar pack desta unidade: sem pai, sem packs próprios e que não são combo."""
+    from app.models.combo import ComboItem
+    com_packs = {pid for (pid,) in db.session.query(Product.pack_parent_id).filter(
+        Product.tenant_id == tenant_id(), Product.pack_parent_id.isnot(None)).distinct()}
+    combos = {cid for (cid,) in db.session.query(ComboItem.combo_id).join(
+        Product, Product.id == ComboItem.combo_id).filter(Product.tenant_id == tenant_id()).distinct()}
+    return [p for p in Product.query.filter(Product.tenant_id == tenant_id(), Product.id != unidade.id,
+                                            Product.pack_parent_id.is_(None)).order_by(Product.name).all()
+            if p.id not in com_packs and p.id not in combos]
+
+
+@products_bp.route('/<int:product_id>/ligar-pack', methods=['POST'])
+@login_required
+def ligar_pack(product_id):
+    """Liga um produto já cadastrado como pack desta unidade. Vale o estoque da UNIDADE:
+    o estoque próprio do pack é zerado e fica registrado no histórico."""
+    from app.models.stock import StockMovement
+    unidade = Product.query.filter_by(id=product_id, tenant_id=tenant_id()).first_or_404()
+    pack = Product.query.filter_by(id=request.form.get('pack_id', type=int), tenant_id=tenant_id()).first()
+    qty = request.form.get('pack_qty', type=int) or 0
+    volta = redirect(url_for('products.editar', product_id=unidade.id))
+    if unidade.pack_parent_id is not None:
+        flash('Este produto já é um pack. Ligue o pack a partir do produto unidade.', 'warning'); return volta
+    if not pack or pack.id not in {p.id for p in _produtos_ligaveis(unidade)}:
+        flash('Esse produto não pode ser ligado como pack.', 'danger'); return volta
+    if qty < 2:
+        flash('Informe quantas unidades vêm no pack (2 ou mais).', 'danger'); return volta
+    antigo = pack.stock_quantity or 0
+    if antigo:
+        db.session.add(StockMovement(
+            tenant_id=tenant_id(), product_id=pack.id, product_name=pack.name,
+            type='saida' if antigo > 0 else 'entrada', quantity=abs(antigo),
+            motive=f'Ligado como pack de {unidade.name}: passa a usar o estoque da unidade',
+            user_id=None if current_user.is_employee else current_user.id,
+            user_name=current_user.display_name or current_user.username, estoque_apos=0))
+    pack.stock_quantity = 0
+    pack.pack_parent_id = unidade.id
+    pack.pack_qty = qty
+    db.session.commit()
+    flash(f'"{pack.name}" agora é pack de {qty} {unidade.name} e usa o estoque da unidade '
+          f'({pack.effective_stock} pack(s) disponíveis).', 'success')
+    return volta
+
 
 @products_bp.route('/reordenar', methods=['POST'])
 @login_required

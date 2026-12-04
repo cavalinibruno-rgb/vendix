@@ -18,7 +18,20 @@
           <div class="mb-3">
             <!-- Pack -->
             {% if not product %}
-            <div class="form-check form-switch mb-2" id="packSection">
+            {% if request.args.get('guia') %}
+            <div class="guia-pack mb-2">
+              <strong>📦 Dica:</strong> vende essa bebida também em <strong>pack, caixa ou fardo</strong>?
+              Ligue a opção abaixo e crie o pack <strong>aqui mesmo</strong>, junto com a unidade.
+              Assim, vender 1 caixa de 12 baixa 12 unidades do mesmo estoque.
+              <span class="d-block small mt-1" style="opacity:.8;">Não cadastre o pack como outro produto em "Novo produto": o estoque fica separado.</span>
+            </div>
+            <style>
+              .guia-pack { background: rgba(201,168,76,.12); border: 1px solid rgba(201,168,76,.5); border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
+              #packSection.guia-pulso { border-radius: 10px; padding: 6px 8px 6px 46px; animation: guiaPulso 1.6s ease-in-out 4; outline: 2px solid #c9a84c; }
+              @keyframes guiaPulso { 50% { box-shadow: 0 0 0 6px rgba(201,168,76,.25); } }
+            </style>
+            {% endif %}
+            <div class="form-check form-switch mb-2 {{ 'guia-pulso' if request.args.get('guia') }}" id="packSection">
               <input class="form-check-input" type="checkbox" id="temPackCheck"
                      name="tem_pack" value="1" onchange="togglePackFields()">
               <label class="form-check-label fw-semibold" for="temPackCheck">
@@ -76,6 +89,29 @@
             <button type="button" class="btn btn-outline-warning btn-sm mt-1" onclick="adicionarPack()">
               + Adicionar Pack/Caixa/Maço
             </button>
+            {% if ligaveis %}
+            <button type="button" class="btn btn-outline-info btn-sm mt-1" onclick="document.getElementById('boxLigar').classList.toggle('d-none')">
+              🔗 Ligar produto já cadastrado
+            </button>
+            <div id="boxLigar" class="d-none mt-2 p-2 rounded" style="background:rgba(14,165,233,.07);">
+              <div class="small text-muted mb-2">Para quando o pack foi cadastrado separado. Ele passa a usar o estoque desta unidade.</div>
+              <div class="row g-2 align-items-end">
+                <div class="col-sm-7">
+                  <label class="form-label small mb-1">Produto que é o pack</label>
+                  <select id="ligarPackId" class="form-select form-select-sm">
+                    {% for lp in ligaveis %}<option value="{{ lp.id }}" data-est="{{ lp.stock_quantity or 0 }}">{{ lp.name }}</option>{% endfor %}
+                  </select>
+                </div>
+                <div class="col-sm-3">
+                  <label class="form-label small mb-1">Unidades no pack</label>
+                  <input id="ligarQty" type="number" min="2" class="form-control form-control-sm" placeholder="12">
+                </div>
+                <div class="col-sm-2">
+                  <button type="button" class="btn btn-info btn-sm w-100 fw-bold" onclick="ligarPack()">Ligar</button>
+                </div>
+              </div>
+            </div>
+            {% endif %}
           </div>
           {% endif %}
 
@@ -507,6 +543,17 @@ function atualizarHintPack(i) {
   hint.textContent = termo === 'Maço' ? `Maço de ${nome}` : `${termo} c/ ${qty} ${nome}`;
 }
 
+function ligarPack() {
+  const sel = document.getElementById('ligarPackId'), qty = parseInt(document.getElementById('ligarQty').value || '0', 10);
+  if (!sel || qty < 2) { alert('Informe quantas unidades vêm no pack (2 ou mais).'); return; }
+  const op = sel.options[sel.selectedIndex], est = parseInt(op.dataset.est || '0', 10);
+  const msg = `Ligar "${op.text}" como pack de ${qty} unidades?\n\n` +
+    (est ? `O estoque próprio dele (${est}) será descartado. Vale o estoque desta unidade.` : 'Ele passará a usar o estoque desta unidade.');
+  if (!confirm(msg)) return;
+  const f = document.createElement('form'); f.method = 'post'; f.action = '{{ url_for("products.ligar_pack", product_id=product.id) if product else "" }}';
+  [['pack_id', sel.value], ['pack_qty', qty], ['csrf_token', document.querySelector('meta[name="csrf-token"]').content]].forEach(([n, v]) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; f.appendChild(i); });
+  document.body.appendChild(f); f.submit();
+}
 function adicionarPack() {
   const i = packCount++;
   const div = document.createElement('div');

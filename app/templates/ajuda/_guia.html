@@ -1,0 +1,39 @@
+{% set _feitos = guia_passos|selectattr('feito')|list|length %}
+{% set _total = guia_passos|length %}
+<div class="guia-box m-3 mb-0">
+  <style>
+    .guia-box { border: 1px solid rgba(201,168,76,.45); border-radius: 14px; padding: 14px 16px; background: rgba(201,168,76,.05); }
+    .guia-barra { height: 6px; border-radius: 6px; background: rgba(127,127,127,.25); overflow: hidden; margin: 6px 0 10px; }
+    .guia-barra > div { height: 100%; background: linear-gradient(90deg, #c9a84c, #3ddc97); }
+    .guia-passo { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid rgba(127,127,127,.18); }
+    .guia-num { flex: 0 0 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .85rem;
+                background: rgba(127,127,127,.25); }
+    .guia-passo.feito .guia-num { background: #3ddc97; color: #06281a; }
+    .guia-passo.feito .guia-tit { text-decoration: line-through; opacity: .6; }
+    .guia-passo.atual { background: rgba(201,168,76,.07); border-radius: 10px; padding: 8px; }
+  </style>
+  <div class="d-flex align-items-center justify-content-between gap-2">
+    <div class="fw-bold">🚀 Comece por aqui <span class="text-muted fw-normal small">· {{ _feitos }} de {{ _total }}</span></div>
+    <form method="post" action="{{ url_for('ajuda.ocultar_guia') }}" class="m-0">
+      <button class="btn btn-sm btn-link text-muted p-0" style="font-size:.8rem;">Ocultar</button>
+    </form>
+  </div>
+  <div class="guia-barra"><div style="width: {{ (_feitos * 100 / _total)|round|int }}%;"></div></div>
+  {% set ns = namespace(atual=false) %}
+  {% for p in guia_passos %}
+    {% set eh_atual = not p.feito and not ns.atual %}
+    {% if eh_atual %}{% set ns.atual = true %}{% endif %}
+    <div class="guia-passo {{ 'feito' if p.feito }} {{ 'atual' if eh_atual }}">
+      <div class="guia-num">{{ '✓' if p.feito else loop.index }}</div>
+      <div class="flex-grow-1">
+        <div class="guia-tit fw-semibold">{{ p.titulo }}</div>
+        {% if not p.feito %}<div class="text-muted small">{{ p.texto }}</div>{% endif %}
+      </div>
+      {% if not p.feito %}
+      <a href="{{ p.url }}" class="btn btn-sm {{ 'btn-warning' if eh_atual else 'btn-outline-secondary' }} fw-semibold text-nowrap"
+         {% if p.nova_aba %}target="_blank" rel="noopener"{% endif %}>{{ p.botao }}</a>
+      {% endif %}
+    </div>
+  {% endfor %}
+  <div class="small text-muted mt-1">Dúvidas? Veja a <a href="{{ url_for('ajuda.index') }}" style="color:#c9a84c;">Ajuda</a>.</div>
+</div>

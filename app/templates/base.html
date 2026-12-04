@@ -415,6 +415,7 @@
             <li><span class="dropdown-item-text small text-muted">{{ current_user.tenant.store_name }}<br>{{ current_user.display_name or current_user.username }} · v{{ app_version }}</span></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{{ url_for('config.index') }}">Configurações</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('ajuda.index') }}"><i class="bi bi-question-circle me-1"></i>Ajuda</a></li>
             {% if not current_user.is_employee %}
             <li><a class="dropdown-item" href="{{ url_for('assinatura.index') }}">Assinatura</a></li>
             {% endif %}
@@ -546,6 +547,9 @@
       <a href="{{ url_for('config.index') }}" class="nav-link {% if 'config' in ep %}active{% endif %}">
         <i class="bi bi-gear"></i><span class="nav-label"> Configurações</span>
       </a>
+      <a href="{{ url_for('ajuda.index') }}" class="nav-link {% if ep == 'ajuda.index' %}active{% endif %}">
+        <i class="bi bi-question-circle"></i><span class="nav-label"> Ajuda</span>
+      </a>
       {% if not current_user.is_employee %}
       <a href="{{ url_for('assinatura.index') }}" class="nav-link {% if 'assinatura' in ep %}active{% endif %}">
         <i class="bi bi-credit-card"></i><span class="nav-label"> Assinatura</span>
@@ -610,6 +614,7 @@
     {% endif %}
   </div>
   {% endif %}
+  {% if guia_passos %}{% include 'ajuda/_guia.html' %}{% endif %}
   {% block content %}{% endblock %}
 </div>
 

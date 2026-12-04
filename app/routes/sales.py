@@ -137,7 +137,7 @@ def _log_caixa_nao_encontrado(uid, emp_id):
 @login_required
 def nova():
     if not _caixa_aberto():
-        flash('Abra o caixa antes de realizar uma venda.', 'warning')
+        flash('Cada usuário vende no próprio caixa. Abra o seu caixa para começar a vender.', 'warning')
         return redirect(url_for('cash.index'))
     from app.models.tenant import Tenant
     tenant = Tenant.query.get(tid())
