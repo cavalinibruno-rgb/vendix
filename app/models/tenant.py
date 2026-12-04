@@ -19,6 +19,7 @@ class Tenant(db.Model):
     preapproval_id         = db.Column(db.String(128), nullable=True)
     payment_id             = db.Column(db.String(128), nullable=True)
     subscription_cancelled = db.Column(db.Boolean, default=False, nullable=False)
+    paid_at                = db.Column(db.DateTime, nullable=True)  # último pagamento confirmado (garantia de 7 dias)
     profile_complete = db.Column(db.Boolean, default=True, nullable=False)
     street           = db.Column(db.String(256), nullable=True)
     number           = db.Column(db.String(16), nullable=True)

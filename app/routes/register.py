@@ -91,6 +91,7 @@ def _criar_conta(pending, preapproval_id=None):
         expires_at=datetime.now() + timedelta(days=dias),
         preapproval_id=preapproval_id,
         payment_id=pending.payment_id,
+        paid_at=datetime.now(),
         profile_complete=False,
     )
     db.session.add(tenant)
@@ -377,6 +378,7 @@ def webhook():
                         base = tenant.expires_at if tenant.expires_at and tenant.expires_at > datetime.now() else datetime.now()
                         tenant.expires_at = base + timedelta(days=30)
                         tenant.payment_id = str(resource_id)
+                        tenant.paid_at = datetime.now()
                         db.session.commit()
                 except Exception as e:
                     current_app.logger.error(f'[webhook mes] {e}')
@@ -390,6 +392,7 @@ def webhook():
                     if tenant and tenant.payment_id != str(resource_id):
                         tenant.plan = 'anual'
                         tenant.payment_id = str(resource_id)
+                        tenant.paid_at = datetime.now()
                         tenant.subscription_cancelled = False
                         tenant.status = 'active'
                         base = tenant.expires_at if tenant.expires_at and tenant.expires_at > datetime.now() else datetime.now()
@@ -414,12 +417,18 @@ def webhook():
                 pending.payment_id = str(resource_id)
                 _criar_conta(pending)
             elif pending.status == 'created':
-                # Cobrança recorrente (mensal) → renova e salva payment_id se ainda não tiver
+                # Cobrança recorrente (mensal) → renova e guarda o pagamento (para estorno)
                 tenant = Tenant.query.filter_by(email=pending.email).first()
-                if tenant and not tenant.payment_id:
+                if tenant and tenant.payment_id == str(resource_id):
+                    return '', 200  # aviso repetido do mesmo pagamento
+                # 1ª cobrança de conta nova: os 30 dias já vieram na criação (payment_id ainda é o da assinatura)
+                primeira = bool(tenant and tenant.preapproval_id and tenant.payment_id == tenant.preapproval_id)
+                if tenant:
                     tenant.payment_id = str(resource_id)
+                    tenant.paid_at = datetime.now()
                     db.session.commit()
-                _renovar_conta(pending)
+                if not primeira:
+                    _renovar_conta(pending)
 
     except Exception as e:
         current_app.logger.error(f'[webhook MP] {e}')

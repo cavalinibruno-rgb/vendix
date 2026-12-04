@@ -107,6 +107,7 @@ def _run_migrations(db):
         "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS operator_name VARCHAR(128)",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS sale_price_event FLOAT DEFAULT 0",
         "ALTER TABLE tenants ADD COLUMN IF NOT EXISTS event_mode BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE tenants ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP",
         "ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS cost_price FLOAT DEFAULT 0",
         """CREATE TABLE IF NOT EXISTS combo_items (
             id SERIAL PRIMARY KEY,
@@ -493,7 +494,10 @@ def create_app():
         if tenant and not tenant.is_active:
             logout_user()
             from flask import flash
-            flash('Sua assinatura venceu. Renove para continuar acessando.', 'warning')
+            if tenant.status == 'suspended' and tenant.subscription_cancelled:
+                flash('Assinatura cancelada. Se houve reembolso, o valor volta para a forma de pagamento usada.', 'warning')
+            else:
+                flash('Sua assinatura venceu. Renove para continuar acessando.', 'warning')
             return redirect(url_for('auth.login'))
 
     @app.before_request

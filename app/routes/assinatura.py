@@ -4,6 +4,7 @@ from app import db
 from app.models.tenant import Tenant
 from datetime import datetime, timedelta
 import os
+import logging
 
 assinatura_bp = Blueprint('assinatura', __name__, url_prefix='/minha-assinatura')
 
@@ -15,10 +16,18 @@ def index():
         return redirect(url_for('dashboard.index'))
     tenant = current_user.tenant
     aguardando_upgrade = session.pop('upgrade_pending_id', None)
-    dentro_garantia = (datetime.now() - tenant.created_at) <= timedelta(days=7)
+    dentro_garantia = _dentro_garantia(tenant)
     return render_template('assinatura/index.html', tenant=tenant,
                            aguardando_upgrade=aguardando_upgrade,
                            dentro_garantia=dentro_garantia)
+
+
+def _dentro_garantia(tenant):
+    """7 dias contados do último pagamento (contas antigas sem paid_at: do cadastro). Teste grátis não tem o que estornar."""
+    if tenant.plan == 'trial':
+        return False
+    ref = tenant.paid_at or tenant.created_at
+    return bool(ref) and (datetime.now() - ref) <= timedelta(days=7)
 
 
 @assinatura_bp.route('/cancelar', methods=['POST'])
@@ -28,7 +37,7 @@ def cancelar():
         return redirect(url_for('dashboard.index'))
     tenant = current_user.tenant
 
-    dentro_garantia = (datetime.now() - tenant.created_at) <= timedelta(days=7)
+    dentro_garantia = _dentro_garantia(tenant)
     reembolsado = False
 
     access_token = os.environ.get('MP_ACCESS_TOKEN', '')
@@ -41,12 +50,13 @@ def cancelar():
                 sdk.preapproval().update(tenant.preapproval_id, {'status': 'cancelled'})
 
             if dentro_garantia and tenant.payment_id:
-                result = sdk.payment().refund(tenant.payment_id)
+                result = sdk.refund().create(tenant.payment_id)
                 if result.get('status') in (200, 201):
                     reembolsado = True
+                else:
+                    logging.error(f'[estorno] tenant={tenant.id} payment={tenant.payment_id} {result}')
 
         except Exception as e:
-            import logging
             logging.error(f'[cancelar assinatura] {e}')
 
     tenant.preapproval_id = None
@@ -252,6 +262,7 @@ def upgrade_sucesso():
                     tenant.expires_at = base + timedelta(days=365)
                     tenant.preapproval_id = None
                     tenant.payment_id = str(payment_id)
+                    tenant.paid_at = datetime.now()
                     db.session.commit()
             except Exception:
                 pass
