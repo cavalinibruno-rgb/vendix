@@ -1,5 +1,27 @@
 {% extends 'base.html' %}
-{% block title %}Conta de {{ cliente.name }} – Vendix{% endblock %}
+{% block title %}Conta de {{ cliente.name }} – Vendix<script>
+async function imprimirRecibo(pid) {
+  if (window.electronAPI && window.electronAPI.printRaw) {
+    let printer = localStorage.getItem('vendix_printer');
+    if (!printer && window.electronAPI.getPrinters) {
+      try { const ps = await window.electronAPI.getPrinters(); if (ps && ps.length) printer = ps[0]; } catch (_) {}
+    }
+    if (printer) {
+      window.electronAPI.printRaw(`${window.location.origin}/conta/pagamento/${pid}/escpos`, printer)
+        .catch(err => console.error('[recibo fiado]', err));
+      return;
+    }
+  }
+  window.open(`/conta/pagamento/${pid}/imprimir`, '_blank');
+}
+(function () {
+  const u = new URL(location.href), pid = u.searchParams.get('imprimir');
+  if (!pid) return;
+  u.searchParams.delete('imprimir'); history.replaceState(null, '', u);  // F5 não reimprime
+  imprimirRecibo(pid);
+})();
+</script>
+{% endblock %}
 
 {% block content %}
 <div class="page-header d-flex align-items-center gap-3">
@@ -105,7 +127,9 @@
                 {% if p.payment_method %}<div class="text-muted" style="font-size:.75rem">{{ {'dinheiro':'Dinheiro','pix':'Pix','credito':'Crédito','debito':'Débito'}[p.payment_method] }}</div>{% endif %}
                 {% if p.notes %}<div class="text-muted" style="font-size:.75rem">{{ p.notes }}</div>{% endif %}
               </td>
-              <td class="text-end text-success fw-semibold">R$ {{ '%.2f'|format(p.amount) }}</td>
+              <td class="text-end text-success fw-semibold text-nowrap">R$ {{ '%.2f'|format(p.amount) }}
+                <button type="button" class="btn btn-sm btn-link p-0 ms-1" title="Imprimir recibo"
+                        onclick="imprimirRecibo({{ p.id }})"><i class="bi bi-printer"></i></button></td>
             </tr>
             {% endfor %}
           </tbody>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-br"><head><meta charset="utf-8"><title>Recibo #{{ p.id }}</title>
+<style>
+  body { font-family: 'Courier New', monospace; font-size: 13px; width: 280px; margin: 0 auto; padding: 8px; color: #000; }
+  .c { text-align: center; } .b { font-weight: bold; } hr { border: 0; border-top: 1px dashed #000; }
+  .r { display: flex; justify-content: space-between; } .big { font-size: 22px; font-weight: bold; text-align: center; margin: 6px 0; }
+  .ass { margin-top: 40px; border-top: 1px solid #000; text-align: center; padding-top: 2px; }
+  @media print { @page { margin: 0; } }
+</style></head>
+<body onload="window.print()">
+  <div class="c b">{{ (current_user.tenant.store_name or 'Vendix')|upper }}</div><hr>
+  <div class="c b">RECIBO - PAGAMENTO DE CONTA</div><hr>
+  <div class="r"><span>Data</span><span>{{ p.created_at.strftime('%d/%m/%Y %H:%M') }}</span></div>
+  <div>Cliente: {{ p.customer.name }}</div>
+  <div class="r"><span>Forma</span><span>{{ forma }}</span></div>
+  <div class="r"><span>Recebido por</span><span>{{ p.created_by_name or '-' }}</span></div>
+  {% if p.notes %}<div>Obs: {{ p.notes }}</div>{% endif %}
+  <hr><div class="big">R$ {{ '%.2f'|format(p.amount) }}</div><hr>
+  <div class="r"><span>Saldo restante</span><span>R$ {{ '%.2f'|format(saldo) }}</span></div>
+  <div class="ass">Assinatura</div>
+</body></html>
