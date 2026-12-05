@@ -394,6 +394,7 @@ def create_app():
     app.config['SESSION_COOKIE_SECURE'] = True
     app.config['SESSION_COOKIE_HTTPONLY'] = True
     app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['WTF_CSRF_TIME_LIMIT'] = None  # token vale a sessão toda (PDV fica aberto o dia inteiro)
 
     db.init_app(app)
     login_manager.init_app(app)
@@ -401,6 +402,15 @@ def create_app():
     login_manager.login_message = 'Faça login para acessar.'
     limiter.init_app(app)
     csrf.init_app(app)
+
+    from flask_wtf.csrf import CSRFError
+    @app.errorhandler(CSRFError)
+    def _csrf_erro(e):
+        from flask import request as _rq, jsonify as _js
+        app.logger.warning(f'[CSRF] {e.description} em {_rq.path}')
+        if _rq.is_json or _rq.accept_mimetypes.best == 'application/json':
+            return _js({'error': 'A página ficou muito tempo aberta. Recarregue (F5) e tente de novo.'}), 400
+        return e
 
     from app.routes.main import main_bp
     from app.routes.auth import auth_bp
