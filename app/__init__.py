@@ -403,6 +403,25 @@ def create_app():
     limiter.init_app(app)
     csrf.init_app(app)
 
+    @app.after_request
+    def _log_post_erro(resp):
+        # Identifica a loja nos erros de POST (o Network Logs do Railway não mostra quem foi)
+        try:
+            from flask import request as _rq
+            if _rq.method == 'POST' and resp.status_code >= 400:
+                from flask_login import current_user as _cu
+                loja = usr = '-'
+                if _cu and _cu.is_authenticated:
+                    t = getattr(_cu, 'tenant', None)
+                    loja = f'{t.id}:{t.store_name}' if t else '-'
+                    usr = getattr(_cu, 'username', None) or str(_cu.id)
+                app.logger.warning(f'[POST_ERRO] {resp.status_code} {_rq.path} | loja={loja} | user={usr} '
+                                   f'| ip={_rq.headers.get("X-Forwarded-For", _rq.remote_addr)} '
+                                   f'| ua={(_rq.user_agent.string or "")[:80]}')
+        except Exception:
+            pass
+        return resp
+
     from flask_wtf.csrf import CSRFError
     @app.errorhandler(CSRFError)
     def _csrf_erro(e):
