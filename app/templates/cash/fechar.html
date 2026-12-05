@@ -38,7 +38,19 @@
             ('conta',        'bi-person-lines-fill',  'text-warning',   'Conta (fiado)'),
             ('funcionario',  'bi-person-badge',       'text-secondary', 'Funcionário (vale)'),
           ] %}
+          {% set fixos = {'conta': total_conta, 'funcionario': total_funcionario} %}
           {% for name, icon, color, label in campos %}
+          {% if name in fixos %}
+          <div class="mb-3">
+            <label class="form-label"><i class="bi {{ icon }} me-1 {{ color }}"></i>{{ label }}</label>
+            <div class="input-group">
+              <span class="input-group-text">R$</span>
+              <input type="text" class="form-control" readonly tabindex="-1"
+                     value="{{ '%.2f'|format(fixos[name])|replace('.', ',') }}">
+            </div>
+            <div class="form-text text-muted">Preenchido pelo sistema. Não é dinheiro, não entra na conferência.</div>
+          </div>
+          {% else %}
           <div class="mb-3">
             <label class="form-label"><i class="bi {{ icon }} me-1 {{ color }}"></i>{{ label }}</label>
             <div class="input-group">
@@ -51,6 +63,7 @@
             </div>
             <div class="form-text" id="dif_{{ name }}"></div>
           </div>
+          {% endif %}
           {% endfor %}
         </div>
       </div>

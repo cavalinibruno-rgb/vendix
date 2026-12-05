@@ -414,8 +414,9 @@ def fechar(caixa_id):
             'credito':     fval('credito'),
             'debito':      fval('debito'),
             'pix':         fval('pix'),
-            'conta':       fval('conta'),
-            'funcionario': fval('funcionario'),
+            # Fiado e vale não são dinheiro: não há o que contar, vale o que o sistema registrou
+            'conta':       total_conta,
+            'funcionario': total_funcionario,
         }
         total_operador = sum(op.values())
         caixa.closing_amount = total_operador
@@ -444,6 +445,8 @@ def fechar(caixa_id):
         despesas=despesas, despesas_dinheiro=despesas_dinheiro,
         em_rota=em_rota,
     )
+
+_NAO_DINHEIRO = ('conta', 'funcionario')
 
 def _calcular_resumo(caixa):
     """Calcula conferência (sistema vs operador), retiradas e vendas do caixa.
@@ -474,6 +477,8 @@ def _calcular_resumo(caixa):
     ]:
         s = sis.get(key, 0)
         o = op.get(key, 0)
+        if key in _NAO_DINHEIRO:
+            o = op[key] = s   # fiado/vale não são contados: não geram falta nem sobra
         conferencia.append({'label': label, 'icon': icon, 'color': color,
                             'sistema': s, 'operador': o, 'diff': o - s})
 
