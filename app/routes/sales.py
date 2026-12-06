@@ -230,8 +230,13 @@ def confirmar():
                 _prod_cache[pid] = Product.query.filter_by(id=pid, tenant_id=tid()).first()
             p = _prod_cache[pid]
             if p:
+                # Mesma regra da tela do PDV (precoParaPgto): venda de app usa o preço normal;
+                # entrega não usa preço de evento.
+                if source != 'loja':
+                    return p.sale_price
                 tenant = current_user.tenant
-                if tenant and getattr(tenant, 'event_mode', False) and getattr(p, 'sale_price_event', 0):
+                if (tenant and getattr(tenant, 'event_mode', False) and delivery_mode != 'entrega'
+                        and getattr(p, 'sale_price_event', 0)):
                     return p.sale_price_event
                 if is_gelado and getattr(p, 'sale_price_cold', 0):
                     return p.sale_price_cold

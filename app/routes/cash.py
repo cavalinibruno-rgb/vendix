@@ -418,8 +418,8 @@ def fechar(caixa_id):
             'conta':       total_conta,
             'funcionario': total_funcionario,
         }
-        total_operador = sum(op.values())
-        caixa.closing_amount = total_operador
+        # "Valor contado" = só o que é dinheiro de verdade (fiado e vale não são contados)
+        caixa.closing_amount = sum(v for k, v in op.items() if k not in _NAO_DINHEIRO)
         agora = datetime.now()
         # Retrato do que o sistema esperava NO FECHAMENTO: cancelar ou mudar a forma de
         # pagamento de uma venda depois não altera mais o resultado de um caixa já fechado.
