@@ -1043,7 +1043,7 @@ function confirmarAddItem() {
     carrinho[idx].qty = _prodSheetQty;
   } else {
     carrinho.push({ id: _prodSheet.id, name: nome, price: preco, qty: _prodSheetQty,
-                    thumb: _prodSheet.thumb || null, gelado: _prodSheetGelado,
+                    thumb: _prodSheet.thumb || null, gelado: _prodSheetGelado, card_extra: _prodSheet.card_extra || 0,
                     addons: selAddons, obs: obs, sig: sig });
   }
   atualizarCartUI();
@@ -1212,7 +1212,14 @@ function _isCartao() {
 function renderCartTotais() {
   const sub      = carrinho.reduce((s, i) => s + i.price * i.qty, 0);
   const desconto = cupomAplicado ? cupomAplicado.desconto : 0;
-  const acrescimo = (_isCartao() && ACRESCIMO_CARTAO > 0) ? ACRESCIMO_CARTAO : 0;
+  // Produto com acréscimo próprio cobra por unidade; itens sem ele somam o global uma vez
+  let acrescimo = 0;
+  if (_isCartao() && carrinho.length) {
+    let glob = false;
+    carrinho.forEach(i => { const ex = parseFloat(i.card_extra) || 0; if (ex > 0) acrescimo += ex * i.qty; else glob = true; });
+    if (glob) acrescimo += ACRESCIMO_CARTAO;
+    acrescimo = Math.round(acrescimo * 100) / 100;
+  }
   const total    = sub + taxaEntrega - desconto + acrescimo;
   const el       = document.getElementById('cartTotais');
   el.innerHTML = `

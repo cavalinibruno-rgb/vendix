@@ -337,6 +337,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body">
+          <p class="small mb-2">{% if event_mode %}Os preços voltam ao <strong>normal</strong> em todas as vendas.{% else %}Todas as vendas passam a usar o <strong>Preço Evento</strong> dos produtos. Produtos sem preço de evento continuam no preço normal. Desative quando o evento acabar.{% endif %}</p>
           <p class="text-muted small mb-3">Confirme com usuário e senha do responsável.</p>
           <div class="mb-2">
             <input type="text" name="op_username" class="form-control" placeholder="Usuário" required autocomplete="off">

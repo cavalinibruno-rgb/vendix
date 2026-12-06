@@ -1168,6 +1168,7 @@ function confirmarAddProd() {
       sale_price_original: preco,
       sale_price_cold: prodModalAtual.sale_price_cold || 0,
       sale_price_cold_card: prodModalAtual.sale_price_cold_card || 0,
+      card_extra: prodModalAtual.card_extra || 0,
       gelado: false,
       quantity: qtd,
       total: preco * qtd,
@@ -1706,8 +1707,17 @@ function precoParaPgto(prod, gelado) {
 }
 
 // Acréscimo fixo do cartão aplicado ao total (uma vez), se a forma atual for cartão
+// Produto com acréscimo próprio cobra por unidade; se houver item sem acréscimo próprio,
+// soma o acréscimo global uma vez (mesma regra do servidor, app/cartao.py)
 function acrescimoAtual() {
-  return (carrinho.length && isCartao()) ? ACRESCIMO_CARTAO : 0;
+  if (!carrinho.length || !isCartao()) return 0;
+  let total = 0, global = false;
+  carrinho.forEach(i => {
+    const ex = parseFloat(i.card_extra) || 0;
+    if (ex > 0) total += ex * (parseFloat(i.quantity) || 0); else global = true;
+  });
+  if (global) total += ACRESCIMO_CARTAO;
+  return Math.round(total * 100) / 100;
 }
 
 function setPgto(card) {

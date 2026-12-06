@@ -206,11 +206,13 @@
             </div>
             {% if not _lanche %}
             <div class="col-md-3">
-              <label class="form-label fw-semibold">Preço Evento (R$)</label>
+              <label class="form-label fw-semibold">Preço Evento (R$)
+                <i class="bi bi-question-circle text-muted" style="cursor:help"
+                   title="Preço especial para dias de evento (pagode, jogo, show, festa). Só vale quando você liga o Modo Evento; desligou, volta ao preço normal. Deixe 0,00 para não mudar o preço deste produto no evento."></i></label>
               <input type="number" name="sale_price_event" class="form-control"
                      value="{{ '%.2f' | format(product.sale_price_event) if product else '0.00' }}"
                      min="0" step="0.01">
-              <div class="form-text text-muted">Usado quando evento estiver ativo.</div>
+              <div class="form-text text-muted">Opcional. Preço para dias de festa, jogo ou pagode: só vale com o <strong>Modo Evento ligado</strong>. Deixe 0,00 para manter o preço normal.</div>
             </div>
             {% endif %}
             <div class="{{ 'col-md-6' if _lanche else 'col-md-3' }}">
@@ -220,6 +222,46 @@
                      min="0" step="0.01">
             </div>
           </div>
+          {% if not _lanche %}
+          {% set acrescimo_global = (current_user.tenant.get_settings().get('acrescimo_cartao', 0) or 0)|float %}
+          <div class="mb-3 p-3" style="border:1px solid rgba(13,110,253,.35);border-radius:10px;background:rgba(13,110,253,.05);">
+            <div class="row g-3 align-items-start">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold mb-1"><i class="bi bi-credit-card me-1 text-primary"></i>Acréscimo no cartão (R$)</label>
+                <input type="number" name="card_extra" id="cardExtra" class="form-control"
+                       value="{{ '%.2f' | format(product.card_extra or 0) if product else '0.00' }}"
+                       min="0" step="0.01" oninput="atualizarPrevCartao()">
+                <div class="form-text" id="prevCartao"></div>
+              </div>
+              <div class="col-md-8 small">
+                <div class="fw-semibold mb-1">Quanto cobrar a mais quando o cliente paga no cartão?</div>
+                <ul class="mb-1 ps-3">
+                  <li><strong>Deixe 0,00</strong> para usar o acréscimo padrão da loja
+                    (<a href="{{ url_for('config.index') }}" target="_blank">Configurações</a>:
+                    R$ {{ '%.2f'|format(acrescimo_global)|replace('.', ',') }} por venda). Ideal para produtos baratos.</li>
+                  <li><strong>Preencha um valor</strong> para este produto cobrar o próprio acréscimo, <strong>por unidade</strong>.
+                    Ideal para packs e produtos caros. Ex.: pack com R$ 4,00 → 2 packs no cartão = + R$ 8,00.</li>
+                </ul>
+                <div class="text-muted">Numa venda com produtos dos dois tipos, cobra o acréscimo de cada produto que tem valor próprio
+                  + o acréscimo padrão uma única vez pelos demais.</div>
+              </div>
+            </div>
+          </div>
+          <script>
+          function atualizarPrevCartao() {
+            const din = parseFloat(document.querySelector('[name=sale_price]').value) || 0;
+            const ex  = parseFloat(document.getElementById('cardExtra').value) || 0;
+            const fmt = v => 'R$ ' + v.toFixed(2).replace('.', ',');
+            document.getElementById('prevCartao').innerHTML = ex > 0
+              ? `No cartão: <strong>${fmt(din + ex)}</strong> por unidade`
+              : `No cartão: usa o padrão da loja (${fmt({{ acrescimo_global or 0 }})} por venda)`;
+          }
+          document.addEventListener('DOMContentLoaded', () => {
+            atualizarPrevCartao();
+            document.querySelector('[name=sale_price]').addEventListener('input', atualizarPrevCartao);
+          });
+          </script>
+          {% endif %}
           <!-- SEÇÃO COMBO (aparece quando categoria tem "combo" no nome) -->
           <div id="comboSection" style="display:none;" class="mb-3">
             <div class="card border-warning">
@@ -590,8 +632,13 @@ function adicionarPack() {
                value="0.00" min="0" step="0.01">
       </div>
       <div class="col-md-6">
-        <label class="form-label small fw-semibold mb-1">Preço Evento (R$)</label>
+        <label class="form-label small fw-semibold mb-1">Preço Evento (R$) <span class="text-muted fw-normal">· opcional, 0 = preço normal</span></label>
         <input type="number" name="packs[${i}][preco_event]" class="form-control form-control-sm"
+               value="0.00" min="0" step="0.01">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold mb-1"><i class="bi bi-credit-card text-primary"></i> Acréscimo no cartão (R$) <span class="text-muted fw-normal">· por pack, 0 = padrão da loja</span></label>
+        <input type="number" name="packs[${i}][card_extra]" class="form-control form-control-sm"
                value="0.00" min="0" step="0.01">
       </div>
     </div>

@@ -36,7 +36,8 @@ class Product(db.Model):
     name           = db.Column(db.String(128), nullable=False)
     description    = db.Column(db.Text)
     sale_price       = db.Column(db.Float, default=0)
-    sale_price_card  = db.Column(db.Float, default=0)
+    sale_price_card  = db.Column(db.Float, default=0)   # legado, não usado
+    card_extra       = db.Column(db.Float, default=0)   # acréscimo no cartão por unidade (0 = usa o global)
     sale_price_event = db.Column(db.Float, default=0)
     sale_price_cold      = db.Column(db.Float, default=0)
     sale_price_cold_card = db.Column(db.Float, default=0)

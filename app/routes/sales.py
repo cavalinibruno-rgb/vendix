@@ -255,10 +255,14 @@ def confirmar():
                   or (payment_method == 'combinado' and combinado_tem_cartao))
     acrescimo_cartao = 0.0
     if usa_cartao and items:
-        try:
-            acrescimo_cartao = float(current_user.tenant.get_settings().get('acrescimo_cartao', 0) or 0)
-        except (TypeError, ValueError):
-            acrescimo_cartao = 0.0
+        from app.cartao import calcular_acrescimo
+        def _extra(i):
+            pid = i.get('product_id')
+            p = _prod_cache.get(pid) if pid else None
+            return (getattr(p, 'card_extra', 0) or 0) if p else 0
+        acrescimo_cartao = calcular_acrescimo(
+            [(_extra(i), i.get('quantity', 0)) for i in items],
+            current_user.tenant.get_settings().get('acrescimo_cartao', 0))
 
     total = subtotal - discount + (delivery_fee if delivery_mode == 'entrega' else 0) + acrescimo_cartao
     total = max(total, 0)

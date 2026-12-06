@@ -124,6 +124,7 @@ def api_produtos(slug):
             'name':       p.name,
             'price':      p.sale_price,
             'price_cold': p.sale_price_cold or 0,
+            'card_extra': p.card_extra or 0,
             'type_id':    p.type_id,
             'type_name':  p.type.name if p.type else None,
             'brand_id':   p.brand_id,
@@ -330,6 +331,7 @@ def fazer_pedido(slug):
     # Valida itens e calcula subtotal
     subtotal = 0.0
     items_ok = []
+    _card_itens = []   # (acréscimo do produto no cartão, qtd) — app/cartao.py
     for i in items_raw:
         pid  = i.get('product_id')
         qty  = float(i.get('quantity', 1))
@@ -361,6 +363,7 @@ def fazer_pedido(slug):
         unit = round(prod.sale_price + addons_extra, 2)
         line = round(unit * qty, 2)
         subtotal += line
+        _card_itens.append((prod.card_extra or 0, qty))
         entry = {
             'product_id': prod.id,
             'name':       prod.name,
@@ -406,10 +409,8 @@ def fazer_pedido(slug):
     # (a maquininha cobrava a mais e o caixa esperava a menos → sobra no cartão).
     acrescimo = 0.0
     if payment_method in ('entrega_cartao_credito', 'entrega_cartao_debito', 'entrega_cartao') and items_ok:
-        try:
-            acrescimo = round(float(tenant.get_settings().get('acrescimo_cartao', 0) or 0), 2)
-        except (TypeError, ValueError):
-            acrescimo = 0.0
+        from app.cartao import calcular_acrescimo
+        acrescimo = calcular_acrescimo(_card_itens, tenant.get_settings().get('acrescimo_cartao', 0))
     total = round(max(0, subtotal + taxa_entrega - desconto) + acrescimo, 2)
 
     import secrets as _secrets

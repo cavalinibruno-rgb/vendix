@@ -102,6 +102,7 @@ def _run_migrations(db):
         )""",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price FLOAT DEFAULT 0",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS sale_price_card FLOAT DEFAULT 0",
+        "ALTER TABLE products ADD COLUMN IF NOT EXISTS card_extra FLOAT DEFAULT 0",
         "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS cash_register_id INTEGER REFERENCES cash_registers(id)",
         "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payment_method VARCHAR(16) DEFAULT 'dinheiro'",
         "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS operator_name VARCHAR(128)",

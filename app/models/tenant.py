@@ -92,7 +92,11 @@ class Tenant(db.Model):
     def link_moderno(self):
         """Link de pedidos (cardápio do cliente) com o visual moderno — chave separada
         do visual novo do sistema, controlada só pelo master."""
-        return bool(self.get_settings().get('link_moderno'))
+        cfg = self.get_settings()
+        if 'link_moderno' in cfg:          # master ligou/desligou explicitamente
+            return bool(cfg['link_moderno'])
+        # Lojas cadastradas a partir de 06/12/2026 já nascem com o link moderno
+        return bool(self.created_at and self.created_at >= datetime(2026, 12, 6))
 
     @property
     def visual_novo(self):

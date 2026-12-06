@@ -19,7 +19,9 @@
             <label class="form-label fw-semibold">Valor fixo por pedido (R$)</label>
             <input type="text" name="acrescimo_cartao" class="form-control" inputmode="decimal" placeholder="0,00"
                    value="{{ '%.2f'|format(cfg.get('acrescimo_cartao', 0) or 0) }}">
-            <div class="form-text">Somado <strong>uma vez</strong> ao total quando a forma de pagamento for cartão (crédito ou débito). Deixe 0 para não cobrar acréscimo.</div>
+            <div class="form-text">Somado <strong>uma vez</strong> ao total quando a forma de pagamento for cartão (crédito ou débito). Deixe 0 para não cobrar acréscimo.<br>
+              Este é o <strong>acréscimo padrão</strong>. Packs e produtos caros podem ter o próprio acréscimo no cadastro do produto
+              (campo <strong>Acréscimo no cartão</strong>), cobrado por unidade.</div>
           </div>
           <div class="col-md-auto">
             <button type="submit" class="btn btn-warning fw-semibold"><i class="bi bi-floppy me-1"></i>Salvar</button>
@@ -390,8 +392,15 @@
             </label>
           </div>
           <div class="text-muted small mb-2">
-            Quando ativo, exibe o botão <strong>Ativar Evento</strong> na dashboard e no PDV,
-            permitindo aplicar preços de evento em todos os produtos com um clique.
+            <strong>Para que serve:</strong> cobrar um preço diferente em dias especiais, como pagode,
+            jogo de futebol, show ou festa na rua, sem precisar editar produto por produto.
+            <ol class="mb-1 mt-1 ps-3">
+              <li>Habilite aqui e salve.</li>
+              <li>Em cada produto, preencha o <strong>Preço Evento</strong> (deixe 0,00 nos que não mudam).</li>
+              <li>No dia do evento, clique em <strong>Ativar Evento</strong> na dashboard. Todas as vendas passam a usar o preço de evento.</li>
+              <li>Acabou o evento? Clique em <strong>Desativar Evento</strong> e os preços voltam ao normal.</li>
+            </ol>
+            Não precisa fechar o caixa para ligar ou desligar.
           </div>
           <button type="submit" class="btn btn-warning btn-sm fw-semibold">
             <i class="bi bi-floppy me-1"></i>Salvar
