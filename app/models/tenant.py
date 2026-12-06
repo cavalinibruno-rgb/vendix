@@ -89,6 +89,14 @@ class Tenant(db.Model):
         self.settings = json.dumps(data)
 
     @property
+    def whatsapp_url(self):
+        """Link wa.me do telefone da loja (None se não houver número válido)."""
+        d = ''.join(c for c in (self.phone or '') if c.isdigit()).lstrip('0')
+        if len(d) in (10, 11):
+            d = '55' + d
+        return f'https://wa.me/{d}' if len(d) >= 12 else None
+
+    @property
     def link_moderno(self):
         """Link de pedidos (cardápio do cliente) com o visual moderno — chave separada
         do visual novo do sistema, controlada só pelo master."""
