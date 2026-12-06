@@ -416,6 +416,7 @@
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="{{ url_for('config.index') }}">Configurações</a></li>
             <li><a class="dropdown-item" href="{{ url_for('ajuda.index') }}"><i class="bi bi-question-circle me-1"></i>Ajuda</a></li>
+            <li><a class="dropdown-item" href="https://wa.me/5524988130069" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1" style="color:#25d366"></i>Suporte (24) 98813-0069</a></li>
             {% if not current_user.is_employee %}
             <li><a class="dropdown-item" href="{{ url_for('assinatura.index') }}">Assinatura</a></li>
             {% endif %}
@@ -549,6 +550,10 @@
       </a>
       <a href="{{ url_for('ajuda.index') }}" class="nav-link {% if ep == 'ajuda.index' %}active{% endif %}">
         <i class="bi bi-question-circle"></i><span class="nav-label"> Ajuda</span>
+      </a>
+      <a href="https://wa.me/5524988130069?text={{ ('Olá! Sou da loja ' ~ (current_user.tenant.store_name if current_user.tenant else '') ~ ' e preciso de suporte no Vendix.')|urlencode }}"
+         target="_blank" rel="noopener" class="nav-link" title="Suporte (somente WhatsApp): (24) 98813-0069">
+        <i class="bi bi-whatsapp" style="color:#25d366"></i><span class="nav-label"> Suporte WhatsApp</span>
       </a>
       {% if not current_user.is_employee %}
       <a href="{{ url_for('assinatura.index') }}" class="nav-link {% if 'assinatura' in ep %}active{% endif %}">
