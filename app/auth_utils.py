@@ -1,3 +1,4 @@
+from app import db
 """Utilitário de autenticação de operadores para ações sensíveis."""
 from app.models.vale import Employee
 from app.models.user import User
@@ -17,8 +18,11 @@ def autenticar_operador(tenant_id, username, password):
     if emp and emp.check_password(password):
         return emp.name, True
 
-    # Lojista
-    user = User.query.filter_by(tenant_id=tenant_id, username=username).first()
+    # Lojista: usuário "admin" (sem diferenciar maiúsculas) ou o e-mail do login
+    u = username.strip()
+    user = (User.query.filter_by(tenant_id=tenant_id, username=u).first()
+            or User.query.filter(User.tenant_id == tenant_id, db.func.lower(User.username) == u.lower()).first()
+            or User.query.filter(User.tenant_id == tenant_id, db.func.lower(User.email) == u.lower()).first())
     if user and user.check_password(password):
         return user.display_name or user.username, True
 

@@ -44,7 +44,7 @@ def passos_guia():
          'texto': 'Vende em pack ou caixa? Crie o pack junto com a unidade, no mesmo cadastro: assim o estoque fica unificado.',
          'url': url_for('products.novo', guia=1), 'botao': 'Cadastrar produto'},
         {'feito': tem_caixa, 'titulo': 'Abra o caixa',
-         'texto': 'Informe o troco da gaveta. Cada usuário vende no próprio caixa.',
+         'texto': 'Informe o troco da gaveta. Quando pedir usuário e senha, use o usuário admin e a mesma senha do seu login.',
          'url': url_for('cash.index'), 'botao': 'Abrir caixa'},
         {'feito': tem_venda, 'titulo': 'Faça sua primeira venda',
          'texto': 'Toque nos produtos, escolha a forma de pagamento e finalize. Use o 🧊 no item para cobrar gelado.',

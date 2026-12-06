@@ -338,9 +338,9 @@
         </div>
         <div class="modal-body">
           <p class="small mb-2">{% if event_mode %}Os preços voltam ao <strong>normal</strong> em todas as vendas.{% else %}Todas as vendas passam a usar o <strong>Preço Evento</strong> dos produtos. Produtos sem preço de evento continuam no preço normal. Desative quando o evento acabar.{% endif %}</p>
-          <p class="text-muted small mb-3">Confirme com usuário e senha do responsável.</p>
+          <p class="text-muted small mb-3">Confirme com usuário e senha do responsável. <span class="d-block mt-1">Dono da loja: usuário <strong>admin</strong> e a mesma senha do login.</span></p>
           <div class="mb-2">
-            <input type="text" name="op_username" class="form-control" placeholder="Usuário" required autocomplete="off">
+            <input type="text" name="op_username" class="form-control" placeholder="Usuário (dono da loja: admin)" required autocomplete="off">
           </div>
           <div>
             <input type="password" name="op_password" class="form-control" placeholder="Senha" required>
