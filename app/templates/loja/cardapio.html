@@ -665,6 +665,7 @@ const SLUG = {{ tenant.slug | tojson }};
 const IS_LANCHONETE = {{ 'true' if tenant.is_lanchonete else 'false' }};
 const LOJA_ABERTA = {{ 'true' if caixa_aberto else 'false' }};
 const ACRESCIMO_CARTAO = {{ acrescimo_cartao }};
+const ACRESCIMO_TIPO = '{{ acrescimo_tipo }}';
 let todos = [];
 let carrinho = [];
 let pgto = 'entrega_dinheiro';
@@ -1214,7 +1215,9 @@ function renderCartTotais() {
   const desconto = cupomAplicado ? cupomAplicado.desconto : 0;
   // Produto com acréscimo próprio cobra por unidade; itens sem ele somam o global uma vez
   let acrescimo = 0;
-  if (_isCartao() && carrinho.length) {
+  if (_isCartao() && carrinho.length && ACRESCIMO_TIPO === 'percent') {
+    acrescimo = Math.round(Math.max(0, sub - desconto + taxaEntrega) * ACRESCIMO_CARTAO) / 100;
+  } else if (_isCartao() && carrinho.length) {
     let glob = false;
     carrinho.forEach(i => { const ex = parseFloat(i.card_extra) || 0; if (ex > 0) acrescimo += ex * i.qty; else glob = true; });
     if (glob) acrescimo += ACRESCIMO_CARTAO;

@@ -146,7 +146,8 @@ def nova():
     evento_visivel = _cfg.get('modo_evento_visivel', False)
     acrescimo_cartao = _cfg.get('acrescimo_cartao', 0) or 0
     return render_template('sales/nova.html', event_mode=event_mode, evento_visivel=evento_visivel,
-                           acrescimo_cartao=acrescimo_cartao)
+                           acrescimo_cartao=acrescimo_cartao,
+                           acrescimo_tipo=_cfg.get('acrescimo_tipo', 'fixo'))
 
 @sales_bp.route('/confirmar', methods=['POST'])
 @login_required
@@ -260,9 +261,11 @@ def confirmar():
             pid = i.get('product_id')
             p = _prod_cache.get(pid) if pid else None
             return (getattr(p, 'card_extra', 0) or 0) if p else 0
+        _c = current_user.tenant.get_settings()
         acrescimo_cartao = calcular_acrescimo(
             [(_extra(i), i.get('quantity', 0)) for i in items],
-            current_user.tenant.get_settings().get('acrescimo_cartao', 0))
+            _c.get('acrescimo_cartao', 0), _c.get('acrescimo_tipo', 'fixo'),
+            base=subtotal - discount + (delivery_fee if delivery_mode == 'entrega' else 0))   # produtos + entrega
 
     total = subtotal - discount + (delivery_fee if delivery_mode == 'entrega' else 0) + acrescimo_cartao
     total = max(total, 0)

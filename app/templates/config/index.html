@@ -14,18 +14,40 @@
     <div class="card">
       <div class="card-header py-2"><i class="bi bi-credit-card me-2 text-warning"></i>Acréscimo no Cartão</div>
       <div class="card-body">
-        <form method="post" action="{{ url_for('config.acrescimo_cartao') }}" class="row g-2 align-items-end">
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Valor fixo por pedido (R$)</label>
-            <input type="text" name="acrescimo_cartao" class="form-control" inputmode="decimal" placeholder="0,00"
-                   value="{{ '%.2f'|format(cfg.get('acrescimo_cartao', 0) or 0) }}">
-            <div class="form-text">Somado <strong>uma vez</strong> ao total quando a forma de pagamento for cartão (crédito ou débito). Deixe 0 para não cobrar acréscimo.<br>
-              Este é o <strong>acréscimo padrão</strong>. Packs e produtos caros podem ter o próprio acréscimo no cadastro do produto
-              (campo <strong>Acréscimo no cartão</strong>), cobrado por unidade.</div>
+        {% set _tipo = cfg.get('acrescimo_tipo', 'fixo') %}
+        <form method="post" action="{{ url_for('config.acrescimo_cartao') }}">
+          <div class="fw-semibold small mb-2">Como cobrar quando o cliente paga no cartão (crédito ou débito)?</div>
+          <div class="d-flex flex-column gap-2 mb-3">
+            <label class="border rounded p-2 d-flex gap-2" style="cursor:pointer">
+              <input class="form-check-input mt-1" type="radio" name="acrescimo_tipo" value="fixo" {% if _tipo != 'percent' %}checked{% endif %} onchange="tipoAcr()">
+              <span><strong>Valor fixo (R$)</strong><br>
+                <span class="small text-muted">Ex.: R$ 1,00 a mais <strong>uma vez por venda</strong>. Packs e produtos caros podem ter um acréscimo próprio no cadastro do produto, cobrado por unidade.</span></span>
+            </label>
+            <label class="border rounded p-2 d-flex gap-2" style="cursor:pointer">
+              <input class="form-check-input mt-1" type="radio" name="acrescimo_tipo" value="percent" {% if _tipo == 'percent' %}checked{% endif %} onchange="tipoAcr()">
+              <span><strong>Porcentagem (%)</strong><br>
+                <span class="small text-muted">Coloque a taxa da sua maquininha (ex.: 3,5%). O acréscimo acompanha o valor da venda: produto barato paga pouco, produto caro paga mais.
+                Ex.: venda de R$ 10,00 com 3,5% = + R$ 0,35; venda de R$ 100,00 = + R$ 3,50.
+                Calculada sobre o total da venda, incluindo a taxa de entrega. <strong>Vale para todos os produtos</strong>: o acréscimo próprio do cadastro do produto fica desligado.</span></span>
+            </label>
           </div>
-          <div class="col-md-auto">
-            <button type="submit" class="btn btn-warning fw-semibold"><i class="bi bi-floppy me-1"></i>Salvar</button>
+          <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold" id="lblAcr">{{ 'Porcentagem (%)' if _tipo == 'percent' else 'Valor fixo por venda (R$)' }}</label>
+              <input type="text" name="acrescimo_cartao" class="form-control" inputmode="decimal" placeholder="0,00"
+                     value="{{ '%.2f'|format(cfg.get('acrescimo_cartao', 0) or 0) }}">
+              <div class="form-text">Deixe 0 para não cobrar acréscimo no cartão. Em Pix e dinheiro nunca soma nada.</div>
+            </div>
+            <div class="col-md-auto">
+              <button type="submit" class="btn btn-warning fw-semibold"><i class="bi bi-floppy me-1"></i>Salvar</button>
+            </div>
           </div>
+          <script>
+          function tipoAcr() {
+            const p = document.querySelector('input[name=acrescimo_tipo]:checked').value === 'percent';
+            document.getElementById('lblAcr').textContent = p ? 'Porcentagem (%)' : 'Valor fixo por venda (R$)';
+          }
+          </script>
         </form>
       </div>
     </div>

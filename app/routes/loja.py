@@ -52,7 +52,8 @@ def cardapio(slug):
     acrescimo_cartao = float(cfg.get('acrescimo_cartao', 0) or 0)
     return render_template('loja/cardapio.html',
         tenant=tenant, categorias=categorias, bairros=bairros, caixa_aberto=caixa_aberto,
-        delivery_time=delivery_time, acrescimo_cartao=acrescimo_cartao)
+        delivery_time=delivery_time, acrescimo_cartao=acrescimo_cartao,
+        acrescimo_tipo=cfg.get('acrescimo_tipo', 'fixo'))
 
 
 # ── API pública: lista de produtos ─────────────────────
@@ -410,7 +411,9 @@ def fazer_pedido(slug):
     acrescimo = 0.0
     if payment_method in ('entrega_cartao_credito', 'entrega_cartao_debito', 'entrega_cartao') and items_ok:
         from app.cartao import calcular_acrescimo
-        acrescimo = calcular_acrescimo(_card_itens, tenant.get_settings().get('acrescimo_cartao', 0))
+        _c = tenant.get_settings()
+        acrescimo = calcular_acrescimo(_card_itens, _c.get('acrescimo_cartao', 0), _c.get('acrescimo_tipo', 'fixo'),
+                                       base=subtotal - desconto + taxa_entrega)   # produtos + entrega
     total = round(max(0, subtotal + taxa_entrega - desconto) + acrescimo, 2)
 
     import secrets as _secrets

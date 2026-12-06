@@ -39,6 +39,9 @@ def acrescimo_cartao():
         cfg['acrescimo_cartao'] = max(0.0, float(v))
     except ValueError:
         cfg['acrescimo_cartao'] = 0.0
+    cfg['acrescimo_tipo'] = 'percent' if request.form.get('acrescimo_tipo') == 'percent' else 'fixo'
+    if cfg['acrescimo_tipo'] == 'percent':
+        cfg['acrescimo_cartao'] = min(cfg['acrescimo_cartao'], 30.0)   # trava contra digitação errada
     tenant.save_settings(cfg)
     db.session.commit()
     flash('Acréscimo do cartão salvo.', 'success')

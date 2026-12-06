@@ -2,6 +2,8 @@
 {% block title %}{{ 'Editar' if product else 'Novo' }} Produto — Vendix{% endblock %}
 
 {% block content %}
+{% set _cfgc = current_user.tenant.get_settings() if current_user.tenant else {} %}
+{% set acr_percent_js = (('%g'|format((_cfgc.get('acrescimo_cartao', 0) or 0)|float))|replace('.', ',')) if _cfgc.get('acrescimo_tipo') == 'percent' else '' %}
 <div class="page-header">
   <h1><i class="bi bi-box-seam me-2 text-warning"></i>{{ 'Editar' if product else 'Novo' }} Produto</h1>
 </div>
@@ -224,16 +226,34 @@
           </div>
           {% if not _lanche %}
           {% set acrescimo_global = (current_user.tenant.get_settings().get('acrescimo_cartao', 0) or 0)|float %}
+          {% set acr_percent = current_user.tenant.get_settings().get('acrescimo_tipo') == 'percent' %}
           <div class="mb-3 p-3" style="border:1px solid rgba(13,110,253,.35);border-radius:10px;background:rgba(13,110,253,.05);">
             <div class="row g-3 align-items-start">
               <div class="col-md-4">
                 <label class="form-label fw-semibold mb-1"><i class="bi bi-credit-card me-1 text-primary"></i>Acréscimo no cartão (R$)</label>
+                {% if acr_percent %}
+                <div class="input-group">
+                  <input type="text" class="form-control" readonly tabindex="-1"
+                         value="{{ ('%g'|format(acrescimo_global))|replace('.', ',') }}" title="Definido em Configurações">
+                  <span class="input-group-text">%</span>
+                </div>
+                <input type="hidden" name="card_extra" value="{{ '%.2f' | format(product.card_extra or 0) if product else '0.00' }}">
+                <div class="form-text"><i class="bi bi-lock-fill"></i> Porcentagem da loja, definida em Configurações.</div>
+                {% else %}
                 <input type="number" name="card_extra" id="cardExtra" class="form-control"
                        value="{{ '%.2f' | format(product.card_extra or 0) if product else '0.00' }}"
                        min="0" step="0.01" oninput="atualizarPrevCartao()">
                 <div class="form-text" id="prevCartao"></div>
+                {% endif %}
               </div>
               <div class="col-md-8 small">
+                {% if acr_percent %}
+                <div class="fw-semibold mb-1">Sua loja cobra o cartão por <span class="text-primary">porcentagem</span>.</div>
+                <p class="mb-1">Todos os produtos pagam <strong>{{ ('%g'|format(acrescimo_global))|replace('.', ',') }}%</strong> a mais no cartão
+                  (crédito ou débito), calculado sobre o total da venda (incluindo a taxa de entrega). Por isso este campo não pode ser alterado aqui.</p>
+                <div class="text-muted">Quer voltar a cobrar um valor fixo em reais, ou um valor diferente para packs e produtos caros?
+                  Mude para <strong>Valor fixo</strong> em <a href="{{ url_for('config.index') }}" target="_blank">Configurações → Acréscimo no Cartão</a>.</div>
+                {% else %}
                 <div class="fw-semibold mb-1">Quanto cobrar a mais quando o cliente paga no cartão?</div>
                 <ul class="mb-1 ps-3">
                   <li><strong>Deixe 0,00</strong> para usar o acréscimo padrão da loja
@@ -244,6 +264,9 @@
                 </ul>
                 <div class="text-muted">Numa venda com produtos dos dois tipos, cobra o acréscimo de cada produto que tem valor próprio
                   + o acréscimo padrão uma única vez pelos demais.</div>
+                <div class="text-muted mt-1">💡 Prefere cobrar uma <strong>porcentagem</strong> (a taxa da maquininha) em todos os produtos?
+                  Escolha <strong>Porcentagem</strong> em <a href="{{ url_for('config.index') }}" target="_blank">Configurações → Acréscimo no Cartão</a>.</div>
+                {% endif %}
               </div>
             </div>
           </div>
@@ -257,6 +280,7 @@
               : `No cartão: usa o padrão da loja (${fmt({{ acrescimo_global or 0 }})} por venda)`;
           }
           document.addEventListener('DOMContentLoaded', () => {
+            if (!document.getElementById('cardExtra')) return;
             atualizarPrevCartao();
             document.querySelector('[name=sale_price]').addEventListener('input', atualizarPrevCartao);
           });
@@ -638,8 +662,9 @@ function adicionarPack() {
       </div>
       <div class="col-md-6">
         <label class="form-label small fw-semibold mb-1"><i class="bi bi-credit-card text-primary"></i> Acréscimo no cartão (R$) <span class="text-muted fw-normal">· por pack, 0 = padrão da loja</span></label>
-        <input type="number" name="packs[${i}][card_extra]" class="form-control form-control-sm"
-               value="0.00" min="0" step="0.01">
+        {% if acr_percent_js %}<input type="text" class="form-control form-control-sm" readonly value="{{ acr_percent_js }}% (Configurações)">
+        <input type="hidden" name="packs[${i}][card_extra]" value="0">{% else %}        <input type="number" name="packs[${i}][card_extra]" class="form-control form-control-sm"
+               value="0.00" min="0" step="0.01">{% endif %}
       </div>
     </div>
     <div class="row g-2 mt-1 pack-gelado-fields" style="background:rgba(14,165,233,.07);border-radius:8px;padding:8px 4px;display:${document.getElementById('temGeladoCheck').checked ? '' : 'none'};">

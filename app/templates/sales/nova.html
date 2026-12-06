@@ -762,7 +762,7 @@
               <span id="resumoDesconto" style="color:#6fcf97;"></span>
             </div>
             <div class="justify-content-between text-muted small mb-1" id="linhaAcrescimo" style="display:none;">
-              <span>Acréscimo cartão</span>
+              <span>Acréscimo cartão{% if acrescimo_tipo == 'percent' %} ({{ ('%g'|format(acrescimo_cartao))|replace('.', ',') }}%){% endif %}</span>
               <span>R$ <span id="resumoAcrescimo">0,00</span></span>
             </div>
             <div class="d-flex justify-content-between fw-bold vn-total-linha" style="color:#ddd;">
@@ -903,7 +903,8 @@ let origem = 'loja';
 const EVENT_MODE = {{ 'true' if (event_mode and evento_visivel and not current_user.tenant.is_lanchonete) else 'false' }};
 const IS_LANCHONETE = {{ 'true' if current_user.tenant.is_lanchonete else 'false' }};
 const VISUAL_NOVO = {{ 'true' if current_user.tenant.visual_novo else 'false' }};
-const ACRESCIMO_CARTAO = {{ '%.2f'|format(acrescimo_cartao) }};  // acréscimo fixo no total ao pagar no cartão
+const ACRESCIMO_CARTAO = {{ '%.2f'|format(acrescimo_cartao) }};
+const ACRESCIMO_TIPO = '{{ acrescimo_tipo }}';  // 'fixo' | 'percent'  // acréscimo fixo no total ao pagar no cartão
 let todosProds = [];
 let produtosCache = {};
 let catAtual   = 'todas';
@@ -1711,6 +1712,12 @@ function precoParaPgto(prod, gelado) {
 // soma o acréscimo global uma vez (mesma regra do servidor, app/cartao.py)
 function acrescimoAtual() {
   if (!carrinho.length || !isCartao()) return 0;
+  if (ACRESCIMO_TIPO === 'percent') {
+    const sub  = carrinho.reduce((s, i) => s + i.total, 0);
+    const taxa = modo === 'entrega' ? (parseFloat(document.getElementById('taxaEntrega').value) || 0) : 0;
+    const base = Math.max(0, sub - getDesconto(sub) + taxa);   // produtos + taxa de entrega
+    return Math.round(base * ACRESCIMO_CARTAO) / 100;
+  }
   let total = 0, global = false;
   carrinho.forEach(i => {
     const ex = parseFloat(i.card_extra) || 0;
