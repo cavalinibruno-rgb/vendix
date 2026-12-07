@@ -311,6 +311,21 @@
                   <p class="text-muted small text-center mb-0" id="comboEmptyMsg">Nenhum componente adicionado ainda.</p>
                 </div>
                 <input type="hidden" name="combo_components" id="comboComponentsInput" value="[]">
+
+                <!-- Grupos de escolha (o cliente monta o combo) -->
+                <div id="gruposWrap" class="mt-3 pt-3" style="border-top:1px dashed rgba(127,127,127,.35);">
+                  <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="fw-semibold"><i class="bi bi-ui-checks me-1 text-warning"></i>Grupos de escolha <span class="text-muted small fw-normal">(opcional)</span></span>
+                    <button type="button" class="btn btn-sm btn-outline-warning fw-semibold" onclick="addGrupo()">+ Adicionar grupo de escolha</button>
+                  </div>
+                  <div class="small text-muted mb-2">
+                    Deixe o cliente escolher parte do combo. Ex.: <strong>"Escolha seu Gelo"</strong> com Gelo de Coco, Morango, Melancia.
+                    Os itens acima são <strong>fixos</strong> (sempre vão no combo); os grupos são o que o cliente <strong>escolhe</strong> na hora da venda.
+                    O estoque baixa do item escolhido. <strong>Valor a mais</strong>: deixe 0,00 para não cobrar nada além do preço do combo.
+                  </div>
+                  <div id="gruposList"></div>
+                  <input type="hidden" name="combo_grupos" id="comboGruposInput" value="[]">
+                </div>
               </div>
             </div>
           </div>
@@ -794,6 +809,7 @@ function toggleCombo() {
   document.getElementById('promoSection').style.display = promo ? '' : 'none';
   const titulo = document.getElementById('comboSectionTitle');
   if (titulo) titulo.textContent = promo ? 'Composição da Promoção' : 'Composição do Combo';
+  const gw = document.getElementById('gruposWrap'); if (gw) gw.style.display = isCombo() ? '' : 'none';
   if (promo) autoNome();
 }
 
@@ -874,6 +890,95 @@ searchBox.addEventListener('input', function() {
   }, 250);
 });
 document.getElementById('comboSearchBtn').addEventListener('click', () => searchBox.dispatchEvent(new Event('input')));
+
+/* ── Grupos de escolha do combo ── */
+let combosGrupos = {{ (grupos_lista if grupos_lista is defined else []) | tojson }};
+const gruposList  = document.getElementById('gruposList');
+const gruposInput = document.getElementById('comboGruposInput');
+let gBuscaMap = {}, gBuscaTimer;
+function _esc(t) { return String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function syncGrupos() { gruposInput.value = JSON.stringify(combosGrupos); }
+function addGrupo() {
+  combosGrupos.push({nome: '', obrigatorio: true, qtd: 1, opcoes: []});
+  renderGrupos();
+  const ins = gruposList.querySelectorAll('.g-nome'); if (ins.length) ins[ins.length - 1].focus();
+}
+function delGrupo(gi) { if (confirm('Remover este grupo?')) { combosGrupos.splice(gi, 1); renderGrupos(); } }
+function setG(gi, campo, v) {
+  if (campo === 'qtd') v = Math.max(1, parseInt(v) || 1);
+  combosGrupos[gi][campo] = v; syncGrupos();
+}
+function setExtra(gi, oi, v) { combosGrupos[gi].opcoes[oi].extra = Math.max(0, parseFloat(String(v).replace(',', '.')) || 0); syncGrupos(); }
+function delOpcao(gi, oi) { combosGrupos[gi].opcoes.splice(oi, 1); renderGrupos(); }
+function addOpcao(gi, p) {
+  const g = combosGrupos[gi];
+  if (!g.opcoes.find(o => o.product_id === p.id)) g.opcoes.push({product_id: p.id, nome: p.name, extra: 0});
+  renderGrupos();
+}
+function buscarOpcao(gi, el) {
+  clearTimeout(gBuscaTimer);
+  const q = el.value.trim(), box = document.getElementById('gRes' + gi);
+  if (!q) { box.style.display = 'none'; return; }
+  gBuscaTimer = setTimeout(() => {
+    fetch(`/produtos/api/buscar?q=${encodeURIComponent(q)}`).then(r => r.json()).then(data => {
+      data.forEach(p => gBuscaMap[p.id] = p);
+      box.innerHTML = data.length ? data.map(p => `<button type="button" class="list-group-item list-group-item-action small"
+          onclick="addOpcao(${gi}, gBuscaMap[${p.id}])"><strong>${_esc(p.name)}</strong>
+          <span class="text-muted ms-2">Estoque: ${p.stock_quantity}</span></button>`).join('')
+        : '<div class="list-group-item small text-muted">Nenhum produto encontrado.</div>';
+      box.style.display = '';
+    });
+  }, 250);
+}
+function renderGrupos() {
+  syncGrupos();
+  if (!combosGrupos.length) {
+    gruposList.innerHTML = '<p class="text-muted small text-center mb-0">Nenhum grupo. O combo vende só com os itens fixos.</p>';
+    return;
+  }
+  gruposList.innerHTML = combosGrupos.map((g, gi) => `
+    <div class="p-2 mb-2 rounded" style="border:1px solid rgba(201,168,76,.4);background:rgba(201,168,76,.05);">
+      <div class="row g-2 align-items-end mb-2">
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold mb-1">Nome do grupo</label>
+          <input type="text" class="form-control form-control-sm g-nome" maxlength="60" value="${_esc(g.nome)}"
+                 placeholder="Ex.: Escolha seu Gelo" oninput="setG(${gi}, 'nome', this.value)">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small fw-semibold mb-1">Quantos escolher</label>
+          <input type="number" class="form-control form-control-sm" min="1" max="50" value="${g.qtd}"
+                 onchange="setG(${gi}, 'qtd', this.value)">
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="form-check mb-1">
+            <input class="form-check-input" type="checkbox" id="gObr${gi}" ${g.obrigatorio ? 'checked' : ''}
+                   onchange="setG(${gi}, 'obrigatorio', this.checked)">
+            <label class="form-check-label small" for="gObr${gi}">Obrigatório</label>
+          </div>
+        </div>
+        <div class="col-md-1 text-end">
+          <button type="button" class="btn btn-sm btn-outline-danger" title="Remover grupo" onclick="delGrupo(${gi})"><i class="bi bi-trash"></i></button>
+        </div>
+      </div>
+      ${g.opcoes.map((o, oi) => `
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <span class="flex-grow-1 small fw-semibold">${_esc(o.nome || ('#' + o.product_id))}</span>
+          <span class="small text-muted">Valor a mais R$</span>
+          <input type="text" inputmode="decimal" class="form-control form-control-sm" style="width:90px;"
+                 value="${(o.extra || 0).toFixed(2).replace('.', ',')}" onchange="setExtra(${gi}, ${oi}, this.value)">
+          <button type="button" class="btn btn-sm btn-outline-danger" onclick="delOpcao(${gi}, ${oi})"><i class="bi bi-x"></i></button>
+        </div>`).join('') || '<div class="small text-muted mb-1">Adicione as opções deste grupo:</div>'}
+      <input type="text" class="form-control form-control-sm mt-1" placeholder="+ Buscar produto para adicionar como opção..."
+             oninput="buscarOpcao(${gi}, this)">
+      <div id="gRes${gi}" class="list-group mt-1" style="display:none;max-height:160px;overflow-y:auto;"></div>
+    </div>`).join('');
+}
+renderGrupos();
+document.querySelector('form').addEventListener('submit', e => {
+  if (!isCombo()) { gruposInput.value = '[]'; return; }
+  const ruim = combosGrupos.find(g => !g.nome.trim() || !g.opcoes.length);
+  if (ruim) { e.preventDefault(); alert('Cada grupo de escolha precisa de um nome e de pelo menos uma opção.'); }
+});
 document.addEventListener('click', e => {
   if (!searchBox.contains(e.target) && !searchResults.contains(e.target)) searchResults.style.display = 'none';
 });

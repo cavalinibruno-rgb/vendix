@@ -76,3 +76,4 @@ class SaleItem(db.Model):
     cost_price  = db.Column(db.Float, nullable=True, default=0)  # custo no momento da venda
     quantity    = db.Column(db.Float, nullable=False, default=1)
     total       = db.Column(db.Float, nullable=False)
+    escolhas    = db.Column(db.Text, nullable=True)   # opções escolhidas no combo (JSON) — app/combo_grupos.py

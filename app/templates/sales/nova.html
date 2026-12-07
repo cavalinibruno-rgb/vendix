@@ -811,6 +811,7 @@
       <div class="modal-body">
         <div class="text-center text-muted small mb-2" id="modalProdPreco"></div>
         <div id="modalProdCombo" class="mb-3" style="display:none;"></div>
+        <div id="modalProdGrupos" class="mb-3" style="display:none;"></div>
         <label class="form-label fw-semibold small">Quantidade</label>
         <div class="input-group">
           <button class="btn btn-outline-secondary" onclick="adjQtd(-1)">−</button>
@@ -1140,9 +1141,55 @@ function abrirModalProd(p) {
     comboBox.style.display = 'none';
     comboBox.innerHTML = '';
   }
+  escSel = {};
+  renderGruposModal();
   document.getElementById('modalQtd').value = 1;
   bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAddProd')).show();
   setTimeout(() => document.getElementById('modalQtd').select(), 300);
+}
+
+// ── Combo com grupos de escolha ("Escolha seu Gelo") ──
+let escSel = {};   // {grupo: {product_id: qtd}}
+function _somaGrupo(gi) { return Object.values(escSel[gi] || {}).reduce((a, b) => a + b, 0); }
+function _extraEsc() {
+  const p = prodModalAtual; let t = 0;
+  (p.grupos || []).forEach((g, gi) => g.opcoes.forEach(o => { t += (o.extra || 0) * ((escSel[gi] || {})[o.product_id] || 0); }));
+  return Math.round(t * 100) / 100;
+}
+function escAdj(gi, pid, d) {
+  const g = prodModalAtual.grupos[gi], op = g.opcoes.find(o => o.product_id === pid);
+  const sel = escSel[gi] = escSel[gi] || {};
+  const atual = sel[pid] || 0, novo = atual + d;
+  if (novo < 0) return;
+  if (d > 0 && _somaGrupo(gi) >= g.qtd) {
+    if (g.qtd === 1) { escSel[gi] = {}; escSel[gi][pid] = 1; renderGruposModal(); return; }  // troca a escolha
+    aviso(`"${g.nome}": escolha no máximo ${g.qtd}.`); return;
+  }
+  if (d > 0 && origem !== 'app' && novo > op.disp) { aviso(`"${op.nome}" está sem estoque suficiente.`); return; }
+  sel[pid] = novo; if (!novo) delete sel[pid];
+  renderGruposModal();
+}
+function renderGruposModal() {
+  const box = document.getElementById('modalProdGrupos'), p = prodModalAtual;
+  if (!p || !p.grupos || !p.grupos.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = '';
+  box.innerHTML = p.grupos.map((g, gi) => {
+    const n = _somaGrupo(gi), ok = n === g.qtd || (!g.obrigatorio && n <= g.qtd);
+    return `<div class="mb-2 p-2 rounded" style="border:1px solid ${ok ? 'rgba(61,220,151,.45)' : 'rgba(255,181,71,.55)'};">
+      <div class="d-flex justify-content-between small fw-semibold mb-1">
+        <span>${g.nome}${g.obrigatorio ? ' <span class="text-warning">*</span>' : ''}</span>
+        <span class="${ok ? 'text-success' : 'text-warning'}">${n}/${g.qtd}</span></div>
+      ${g.opcoes.map(o => {
+        const q = (escSel[gi] || {})[o.product_id] || 0, sem = origem !== 'app' && o.disp <= 0;
+        return `<div class="d-flex align-items-center gap-2 py-1 ${sem ? 'opacity-50' : ''}">
+          <span class="flex-grow-1 small">${o.nome}${o.extra > 0 ? ` <span class="text-warning">+ R$ ${fmtNum(o.extra)}</span>` : ''}${sem ? ' <span class="text-danger">(sem estoque)</span>' : ''}</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0" onclick="escAdj(${gi}, ${o.product_id}, -1)" ${q ? '' : 'disabled'}>−</button>
+          <span class="small fw-bold" style="width:18px;text-align:center;">${q}</span>
+          <button type="button" class="btn btn-sm btn-outline-warning px-2 py-0" onclick="escAdj(${gi}, ${o.product_id}, 1)" ${sem ? 'disabled' : ''}>+</button>
+        </div>`; }).join('')}
+    </div>`; }).join('');
+  const ex = _extraEsc();
+  document.getElementById('modalProdPreco').textContent = 'R$ ' + fmtNum(precoParaPgto(p, false) + ex) + (ex > 0 ? ` (inclui + R$ ${fmtNum(ex)} das opções)` : '');
 }
 
 function adjQtd(delta) {
@@ -1154,17 +1201,36 @@ function adjQtd(delta) {
 function confirmarAddProd() {
   if (!prodModalAtual) return;
   const qtd = parseInt(document.getElementById('modalQtd').value) || 1;
-  const existente = carrinho.find(i => i.product_id === prodModalAtual.id);
+  // Combo com grupos: confere as escolhas e monta um item próprio (cada escolha é uma linha)
+  let escolhas = [], extra = 0, desc = '';
+  if (prodModalAtual.grupos && prodModalAtual.grupos.length) {
+    for (let gi = 0; gi < prodModalAtual.grupos.length; gi++) {
+      const g = prodModalAtual.grupos[gi], n = _somaGrupo(gi);
+      if (g.obrigatorio && n < g.qtd) { aviso(`${g.nome}: escolha ${g.qtd}.`); return; }
+      g.opcoes.forEach(o => { const q = (escSel[gi] || {})[o.product_id] || 0;
+        if (q) escolhas.push({grupo: gi, product_id: o.product_id, qty: q, nome: o.nome}); });
+    }
+    for (const e of escolhas) {
+      const o = prodModalAtual.grupos[e.grupo].opcoes.find(x => x.product_id === e.product_id);
+      if (origem !== 'app' && e.qty * qtd > o.disp) { aviso(`"${o.nome}": estoque insuficiente para ${qtd} combo(s).`); return; }
+    }
+    extra = _extraEsc();
+    desc = escolhas.map(e => (e.qty > 1 ? e.qty + 'x ' : '') + e.nome).join(', ');
+  }
+  const sig = escolhas.map(e => e.grupo + ':' + e.product_id + 'x' + e.qty).join('|');
+  const existente = carrinho.find(i => i.product_id === prodModalAtual.id && (i.sig || '') === sig);
   if (!cabeNoEstoque(prodModalAtual.id, prodModalAtual.name, (existente ? existente.quantity : 0) + qtd)) return;
   if (existente) {
     existente.quantity += qtd;
     existente.total = existente.unit_price * existente.quantity;
   } else {
-    const preco = precoParaPgto(prodModalAtual, false);
+    const preco = precoParaPgto(prodModalAtual, false) + extra;
+    const nomeItem = desc ? `${prodModalAtual.name} (${desc})` : prodModalAtual.name;
     carrinho.push({
       product_id: prodModalAtual.id,
-      name: prodModalAtual.name,
-      name_original: prodModalAtual.name,
+      escolhas: escolhas, extra: extra, sig: sig,
+      name: nomeItem,
+      name_original: nomeItem,
       unit_price: preco,
       sale_price_original: preco,
       sale_price_cold: prodModalAtual.sale_price_cold || 0,
@@ -1432,7 +1498,7 @@ function toggleGelado(idx) {
   const item = carrinho[idx];
   item.gelado = !item.gelado;
   const prod = produtosCache[String(item.product_id)];
-  item.unit_price = prod ? precoParaPgto(prod, item.gelado) : (item.gelado ? item.sale_price_cold : item.sale_price_original);
+  item.unit_price = prod ? precoParaPgto(prod, item.gelado) + (item.extra || 0) : (item.gelado ? item.sale_price_cold : item.sale_price_original);
   item.total = item.unit_price * item.quantity;
   // nome para impressão
   item.name = item.gelado ? item.name_original + ' Gelado' : item.name_original;
@@ -1654,7 +1720,7 @@ function isCartao() {
 function reprecificarCarrinho() {
   carrinho.forEach(item => {
     const prod = produtosCache[String(item.product_id)];
-    if (prod) { item.unit_price = precoParaPgto(prod, item.gelado); item.total = item.unit_price * item.quantity; }
+    if (prod) { item.unit_price = precoParaPgto(prod, item.gelado) + (item.extra || 0); item.total = item.unit_price * item.quantity; }
   });
   renderCarrinho(); calcTotais();
 }
@@ -1757,7 +1823,7 @@ function setPgto(card) {
   }
   carrinho.forEach(item => {
     const prod = produtosCache[String(item.product_id)];
-    if (prod) { item.unit_price = precoParaPgto(prod, item.gelado); item.total = item.unit_price * item.quantity; }
+    if (prod) { item.unit_price = precoParaPgto(prod, item.gelado) + (item.extra || 0); item.total = item.unit_price * item.quantity; }
   });
   renderCarrinho();
   calcTotais();

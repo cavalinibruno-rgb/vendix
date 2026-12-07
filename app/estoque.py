@@ -46,34 +46,27 @@ def devolver_estoque(sale, tenant_id, user_id, user_name, motivo=''):
     from app.models.stock import StockMovement
     num = sale.sale_number or sale.id
     sufixo = f' — {motivo}' if motivo else ''
+    from app.combo_grupos import escolhas_de
     for item in sale.items:
         if not item.product_id:
             continue
         prod = Product.query.filter_by(id=item.product_id, tenant_id=tenant_id).first()
         if not prod:
             continue
-        combo_items = ComboItem.query.filter_by(combo_id=prod.id).all()
-        if combo_items:
-            for ci in combo_items:
-                comp = Product.query.filter_by(id=ci.component_id, tenant_id=tenant_id).first()
-                if comp:
-                    comp, mult = alvo_estoque(comp, tenant_id)
-                    total = int(ci.quantity * item.quantity) * mult
-                    comp.stock_quantity = (comp.stock_quantity or 0) + total
-                    db.session.add(StockMovement(
-                        tenant_id=tenant_id, product_id=comp.id, product_name=comp.name,
-                        type='entrada', quantity=total,
-                        motive=f'Cancelamento combo "{prod.name}" Venda #{num}{sufixo}',
-                        user_id=user_id, user_name=user_name))
-        else:
-            alvo, mult = alvo_estoque(prod, tenant_id)
-            total = int(item.quantity * mult)
+        combo = eh_combo(prod)
+        for alvo, total in consumo(prod, item.quantity, tenant_id, escolhas_de(item)):
+            if total <= 0:
+                continue
             alvo.stock_quantity = (alvo.stock_quantity or 0) + total
-            mot = (f'Cancelamento Venda #{num}{sufixo}' if alvo is prod
-                   else f'Cancelamento pack "{prod.name}" Venda #{num}{sufixo}')
+            if alvo is prod:
+                mot = f'Cancelamento Venda #{num}{sufixo}'
+            elif combo:
+                mot = f'Cancelamento combo "{prod.name}" Venda #{num}{sufixo}'
+            else:
+                mot = f'Cancelamento pack "{prod.name}" Venda #{num}{sufixo}'
             db.session.add(StockMovement(
                 tenant_id=tenant_id, product_id=alvo.id, product_name=alvo.name,
-                type='entrada', quantity=total, motive=mot,
+                type='entrada', quantity=total, motive=mot[:128],
                 user_id=user_id, user_name=user_name))
 
 
@@ -86,24 +79,58 @@ def alvo_estoque(prod, tenant_id):
     return prod, 1
 
 
-def consumo(prod, qty, tenant_id):
+def eh_combo(prod):
+    """Combo = tem itens fixos e/ou grupos de escolha (não tem estoque próprio)."""
+    from app.combo_grupos import grupos_de
+    return bool(grupos_de(prod)) or ComboItem.query.filter_by(combo_id=prod.id).first() is not None
+
+
+def consumo(prod, qty, tenant_id, escolhas=None):
     """Lista de (produto_com_estoque, unidades) que vender `qty` de `prod` consome.
+    `escolhas`: opções escolhidas nos grupos do combo (app/combo_grupos.py).
     Os arredondamentos espelham exatamente os das baixas de estoque."""
     comps = ComboItem.query.filter_by(combo_id=prod.id).all()
-    if comps:
+    if comps or escolhas or eh_combo(prod):
         out = []
         for ci in comps:
             comp = Product.query.filter_by(id=ci.component_id, tenant_id=tenant_id).first()
             if comp:
                 alvo, mult = alvo_estoque(comp, tenant_id)
                 out.append((alvo, int(ci.quantity * qty) * mult))
+        for e in escolhas or []:
+            comp = Product.query.filter_by(id=e.get('product_id'), tenant_id=tenant_id).first()
+            if comp:
+                alvo, mult = alvo_estoque(comp, tenant_id)
+                out.append((alvo, int(float(e.get('qty') or 1) * qty) * mult))
         return out
     alvo, mult = alvo_estoque(prod, tenant_id)
     return [(alvo, int(qty * mult))]
 
 
+def baixar_estoque(prod, qty, tenant_id, escolhas, motivo, user_id, user_name):
+    """Baixa o estoque de um item vendido (simples, pack, combo fixo e/ou com escolhas)
+    e registra as movimentações. Usado pelo PDV e pelo aceite de pedido online."""
+    from app import db
+    from app.models.stock import StockMovement
+    combo = eh_combo(prod)
+    for alvo, un in consumo(prod, qty, tenant_id, escolhas):
+        if un <= 0:
+            continue
+        alvo.stock_quantity = max(0, (alvo.stock_quantity or 0) - un)
+        if alvo is prod:
+            mot = motivo
+        elif combo:
+            mot = f'Combo "{prod.name}" — {motivo}'
+        else:
+            mot = f'Pack "{prod.name}" ({prod.pack_qty}un) — {motivo}'
+        db.session.add(StockMovement(
+            tenant_id=tenant_id, product_id=alvo.id, product_name=alvo.name,
+            type='saida', quantity=un, motive=mot[:128],
+            user_id=user_id, user_name=user_name))
+
+
 def faltas_estoque(tenant, itens):
-    """Valida se há estoque para vender `itens` [(product_id, quantidade, nome)].
+    """Valida se há estoque para vender `itens` [(product_id, quantidade, nome[, escolhas])].
 
     Soma a demanda de todos os itens por estoque real (ex.: 1 caixa c/12 + 5 latas
     da mesma cerveja = 17 latas) e compara com o disponível. Retorna a lista de
@@ -112,13 +139,15 @@ def faltas_estoque(tenant, itens):
     if tenant is None or tenant.is_lanchonete:
         return []
     demanda = OrderedDict()     # id do estoque real -> [produto, unidades, nomes vendidos]
-    for pid, qty, nome in itens:
+    for it in itens:
+        pid, qty, nome = it[0], it[1], it[2]
+        escolhas = it[3] if len(it) > 3 else None
         if not pid:
             continue
         prod = Product.query.filter_by(id=pid, tenant_id=tenant.id).first()
         if not prod:
             continue
-        for alvo, un in consumo(prod, float(qty), tenant.id):
+        for alvo, un in consumo(prod, float(qty), tenant.id, escolhas):
             d = demanda.setdefault(alvo.id, [alvo, 0, []])
             d[1] += un
             if nome not in d[2]:
@@ -157,6 +186,9 @@ def disponivel(prod, tenant_id, cache=None):
             n = int(est // por) if por > 0 else 0
             lim = n if lim is None else min(lim, n)
         return lim or 0
+    from app.combo_grupos import grupos_de
+    if grupos_de(prod):
+        return 9999      # só grupos de escolha: cada opção é conferida na hora de escolher
     if prod.pack_parent_id and prod.pack_qty:
         pai = get(prod.pack_parent_id)
         return int((pai.stock_quantity or 0) // prod.pack_qty) if pai else 0
@@ -198,6 +230,8 @@ def disponibilidade_lote(rows, tenant_id):
     for r in rows:
         if r.id in combo_ids:
             out[r.id] = combo.get(r.id, 9999)      # combo sem componente limitante
+        elif getattr(r, 'combo_grupos', None):
+            out[r.id] = 9999                       # combo só com grupos de escolha
         elif r.pack_parent_id and r.pack_qty:
             out[r.id] = int((est_pai.get(r.pack_parent_id) or 0) // r.pack_qty)
         else:

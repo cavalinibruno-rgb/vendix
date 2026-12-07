@@ -65,11 +65,13 @@ def aceitar(pedido_id):
 
         from app.estoque import travar_estoque, travar_numeracao
         travar_numeracao(tid())
-        travar_estoque(tid(), [i.get('product_id') for i in items])
+        travar_estoque(tid(), [i.get('product_id') for i in items]
+                       + [e.get('product_id') for i in items for e in (i.get('escolhas') or [])])
 
         # O estoque pode ter acabado entre o pedido e o aceite: não aceita sem estoque
         faltas = faltas_estoque(current_user.tenant,
-                                [(i.get('product_id'), i.get('quantity', 0), i.get('name', '')) for i in items])
+                                [(i.get('product_id'), i.get('quantity', 0), i.get('name', ''),
+                                  i.get('escolhas') or []) for i in items])
         if faltas:
             return jsonify({'error': 'Estoque insuficiente para aceitar:\n• ' + '\n• '.join(faltas)
                             + '\n\nDê entrada no estoque ou recuse o pedido.'}), 409
@@ -116,44 +118,24 @@ def aceitar(pedido_id):
             if i.get('notes'):
                 nome_item += ' — ' + i['notes']
             nome_item = nome_item[:128]
+            escolhas = i.get('escolhas') or []
+            custo = _custo_efetivo(prod) if prod else 0
+            for e in escolhas:     # custo do combo inclui as opções escolhidas
+                custo += _custo_efetivo(Product.query.filter_by(id=e.get('product_id'), tenant_id=tid()).first()) * float(e.get('qty') or 1)
             db.session.add(SaleItem(
                 sale_id      = sale.id,
                 product_id   = pid,
                 product_name = nome_item,
                 unit_price   = float(i['unit_price']),
-                cost_price   = _custo_efetivo(prod) if prod else 0,
+                cost_price   = custo,
                 quantity     = qty,
                 total        = float(i['total']),
+                escolhas     = json.dumps(escolhas, ensure_ascii=False) if escolhas else None,
             ))
             if pid and prod:
-                combo_items = ComboItem.query.filter_by(combo_id=pid).all()
-                if combo_items:
-                    for ci in combo_items:
-                        comp = Product.query.filter_by(id=ci.component_id, tenant_id=tid()).first()
-                        if comp:
-                            comp, mult = alvo_estoque(comp, tid())   # componente pack → pai
-                            deduct = int(ci.quantity * qty) * mult
-                            comp.stock_quantity = max(0, (comp.stock_quantity or 0) - deduct)
-                            db.session.add(StockMovement(
-                                tenant_id=tid(), product_id=comp.id, product_name=comp.name,
-                                type='saida', quantity=deduct,
-                                motive=f'Pedido Online #{pedido.id} — combo "{prod.name}"',
-                                user_id=_user_id(),
-                                user_name=current_user.display_name or current_user.username,
-                            ))
-                else:
-                    # pack/caixa → baixa as unidades do produto pai
-                    alvo, mult = alvo_estoque(prod, tid())
-                    deduct = int(qty * mult)
-                    alvo.stock_quantity = max(0, (alvo.stock_quantity or 0) - deduct)
-                    db.session.add(StockMovement(
-                        tenant_id=tid(), product_id=alvo.id, product_name=alvo.name,
-                        type='saida', quantity=deduct,
-                        motive=(f'Pedido Online #{pedido.id}' if alvo is prod
-                                else f'Pack "{prod.name}" ({prod.pack_qty}un) — Pedido Online #{pedido.id}'),
-                        user_id=_user_id(),
-                        user_name=current_user.display_name or current_user.username,
-                    ))
+                from app.estoque import baixar_estoque
+                baixar_estoque(prod, qty, tid(), escolhas, f'Pedido Online #{pedido.id}', _user_id(),
+                               current_user.display_name or current_user.username)
 
         pedido.status      = 'accepted'
         pedido.accepted_at = datetime.now()

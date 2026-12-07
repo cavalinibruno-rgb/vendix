@@ -65,6 +65,7 @@ class Product(db.Model):
 
     # Adicionais (lanchonete) — JSON: [{"name": "Bacon", "price": 3.0}, ...]
     addons          = db.Column(db.Text, nullable=True)
+    combo_grupos    = db.Column(db.Text, nullable=True)   # grupos de escolha do combo (JSON) — app/combo_grupos.py
 
     pack_parent = db.relationship('Product', foreign_keys='Product.pack_parent_id',
                                   primaryjoin='Product.pack_parent_id == Product.id',

@@ -104,6 +104,8 @@ def _run_migrations(db):
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS sale_price_card FLOAT DEFAULT 0",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS card_extra FLOAT DEFAULT 0",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS card_price FLOAT",
+        "ALTER TABLE products ADD COLUMN IF NOT EXISTS combo_grupos TEXT",
+        "ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS escolhas TEXT",
         # Converte o acréscimo por produto em preço de cartão (só roda nas linhas ainda sem valor)
         "UPDATE products SET card_price = CASE WHEN COALESCE(card_extra, 0) > 0 "
         "THEN ROUND(CAST(COALESCE(sale_price, 0) + card_extra AS NUMERIC), 2) ELSE 0 END WHERE card_price IS NULL",

@@ -348,7 +348,12 @@ def novo():
             combo_components = json.loads(combo_json)
         except Exception:
             combo_components = []
-        is_combo = len(combo_components) > 0
+        from app.combo_grupos import limpar_grupos
+        try:
+            grupos = limpar_grupos(json.loads(request.form.get('combo_grupos', '[]') or '[]'))
+        except Exception:
+            grupos = []
+        is_combo = len(combo_components) > 0 or bool(grupos)
         if is_combo:
             stock = 0
 
@@ -400,6 +405,7 @@ def novo():
 
         _salvar_foto_produto(product, 'imagem')
 
+        product.combo_grupos = json.dumps(grupos, ensure_ascii=False) if grupos else None
         for comp in combo_components:
             ci = ComboItem(combo_id=product.id,
                            component_id=int(comp['product_id']),
@@ -466,13 +472,19 @@ def editar(product_id):
             combo_components = json.loads(combo_json)
         except Exception:
             combo_components = []
+        from app.combo_grupos import limpar_grupos
+        try:
+            grupos = limpar_grupos(json.loads(request.form.get('combo_grupos', '[]') or '[]'))
+        except Exception:
+            grupos = []
+        product.combo_grupos = json.dumps(grupos, ensure_ascii=False) if grupos else None
         ComboItem.query.filter_by(combo_id=product.id).delete()
         for comp in combo_components:
             ci = ComboItem(combo_id=product.id,
                            component_id=int(comp['product_id']),
                            quantity=float(comp['quantity']))
             db.session.add(ci)
-        if combo_components:
+        if combo_components or grupos:
             product.stock_quantity = 0
 
         custo_comp = _salvar_composicao(product.id, request.form.get('composicao_json', '[]'))
@@ -522,7 +534,16 @@ def editar(product_id):
         tenant_id=tenant_id(), pack_parent_id=product.id
     ).order_by(Product.pack_qty).all()
     ligaveis = _produtos_ligaveis(product) if product.pack_parent_id is None else []
+    # Grupos de escolha com o nome de cada opção, para montar a tela
+    from app.combo_grupos import grupos_de
+    _g = grupos_de(product)
+    _ids = {o['product_id'] for g in _g for o in g['opcoes']}
+    _nomes = dict(db.session.query(Product.id, Product.name).filter(
+        Product.id.in_(_ids), Product.tenant_id == tenant_id()).all()) if _ids else {}
+    for g in _g:
+        g['opcoes'] = [dict(o, nome=_nomes[o['product_id']]) for o in g['opcoes'] if o['product_id'] in _nomes]
     return render_template('products/form.html', types=types, brands=brands, product=product,
+                           grupos_lista=_g,
                            ligaveis=ligaveis,
                            existing_components=existing_components,
                            composicao_json=json.dumps(existing_composicao),
@@ -711,7 +732,7 @@ def marca_excluir(brand_id):
 # ── API busca produtos ────────────────────────────────
 def _cols():
     """Colunas leves — exclui image_data para não trazer BYTEA na listagem."""
-    return [Product.id, Product.name, Product.sale_price, Product.sale_price_card, Product.card_price,
+    return [Product.id, Product.name, Product.sale_price, Product.sale_price_card, Product.card_price, Product.combo_grupos,
             Product.sale_price_event, Product.sale_price_cold, Product.sale_price_cold_card, Product.stock_quantity, Product.type_id, Product.brand_id,
             Product.image_url, Product.pack_parent_id, Product.pack_qty, Product.sort_order,
             ((Product.image_data != None) | (Product.image_url != None)).label('has_image')]
@@ -823,6 +844,7 @@ def api_todos():
         for combo_id, qty, cname in ci_rows:
             combo_map.setdefault(combo_id, []).append({'name': cname, 'qty': qty})
 
+    from app.combo_grupos import grupos_para_tela
     psm = _build_parent_stock_map(rows)
     # Quantas unidades dá para vender (None = lanchonete, sem controle de estoque)
     from app.estoque import disponibilidade_lote
@@ -844,6 +866,7 @@ def api_todos():
         'brand_id': r.brand_id,
         'brand_name': marcas.get(r.brand_id),
         'combo_items': combo_map.get(r.id),
+        'grupos': grupos_para_tela(r, tenant_id(), disp is not None) if r.combo_grupos else [],
         'disponivel': disp.get(r.id) if disp is not None else None,
     } for r in rows])
 

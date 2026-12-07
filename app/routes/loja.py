@@ -106,6 +106,7 @@ def api_produtos(slug):
     from app.estoque import disponibilidade_lote
     disp = None if tenant.is_lanchonete else disponibilidade_lote(produtos, tenant.id)
 
+    from app.combo_grupos import grupos_para_tela
     out = []
     for p in produtos:
         if p.image_url:
@@ -136,6 +137,7 @@ def api_produtos(slug):
             'description': p.description or '',
             'addons':     addons,
             'components': comp_map.get(p.id, []),
+            'grupos':     grupos_para_tela(p, tenant.id, not tenant.is_lanchonete) if p.combo_grupos else [],
             'esgotado':   disp is not None and disp.get(p.id, 0) <= 0,
             'max':        None if disp is None else min(disp.get(p.id, 0), 99),
         })
@@ -344,6 +346,11 @@ def fazer_pedido(slug):
         prod = Product.query.filter_by(id=pid, tenant_id=tenant.id, active=True).first()
         if not prod or qty <= 0:
             continue
+        # Combo com grupos de escolha: valida as opções contra o cadastro
+        from app.combo_grupos import validar_escolhas, nome_com_escolhas
+        escolhas, extra_esc, err_esc = validar_escolhas(prod, i.get('escolhas'), tenant.id)
+        if err_esc:
+            return jsonify({'error': err_esc}), 400
         # Adicionais: valida contra os cadastrados no produto — nunca confia no
         # preço vindo do cliente; usa sempre o preço do banco.
         prod_addons = []
@@ -367,17 +374,19 @@ def fazer_pedido(slug):
                 sel_addons.append({'name': nome, 'price': preco, 'qty': a_qty})
                 addons_extra += preco * a_qty
         base, proprio = preco_item(prod, bool(i.get('gelado')), _cartao_fixo, False)
-        unit = round(base + addons_extra, 2)
+        unit = round(base + addons_extra + extra_esc, 2)
         line = round(unit * qty, 2)
         subtotal += line
         _card_itens.append(proprio)
         entry = {
             'product_id': prod.id,
-            'name':       prod.name + (' Gelado' if i.get('gelado') and (prod.sale_price_cold or 0) > 0 else ''),
+            'name':       nome_com_escolhas(prod.name + (' Gelado' if i.get('gelado') and (prod.sale_price_cold or 0) > 0 else ''), escolhas),
             'unit_price': unit,
             'quantity':   qty,
             'total':      line,
         }
+        if escolhas:
+            entry['escolhas'] = escolhas
         if sel_addons:
             entry['addons'] = sel_addons
         item_notes = (i.get('notes') or '').strip()[:200]
@@ -390,7 +399,7 @@ def fazer_pedido(slug):
 
     # Sem estoque suficiente, não aceita o pedido (depósito)
     from app.estoque import faltas_estoque
-    faltas = faltas_estoque(tenant, [(i['product_id'], i['quantity'], i['name']) for i in items_ok])
+    faltas = faltas_estoque(tenant, [(i['product_id'], i['quantity'], i['name'], i.get('escolhas') or []) for i in items_ok])
     if faltas:
         return jsonify({'error': 'Desculpe, sem estoque suficiente de:\n• ' + '\n• '.join(faltas)
                         + '\n\nAjuste as quantidades e tente de novo.'}), 409

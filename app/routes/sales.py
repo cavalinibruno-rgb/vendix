@@ -177,14 +177,28 @@ def confirmar():
     # Trava o estoque dos produtos da venda (e a numeração): dois caixas vendendo ao
     # mesmo tempo não podem sobrescrever a baixa um do outro nem repetir o nº da venda.
     from app.estoque import travar_estoque, travar_numeracao
+    # Combo com grupos de escolha: valida as opções contra o cadastro (nunca confia no cliente)
+    from app.combo_grupos import grupos_de, validar_escolhas, nome_com_escolhas
+    _esc = {}   # id(item) -> (escolhas validadas, valor a mais por combo)
+    for i in items:
+        if not i.get('product_id'):
+            continue
+        _p = Product.query.filter_by(id=i.get('product_id'), tenant_id=tid()).first()
+        if _p and grupos_de(_p):
+            _lst, _ex, _err = validar_escolhas(_p, i.get('escolhas'), tid())
+            if _err:
+                return jsonify({'error': _err}), 400
+            _esc[id(i)] = (_lst, _ex)
     travar_numeracao(tid())
-    travar_estoque(tid(), [i.get('product_id') for i in items])
+    travar_estoque(tid(), [i.get('product_id') for i in items]
+                   + [e['product_id'] for l, _x in _esc.values() for e in l])
 
     # Sem estoque, não vende (depósito). Vendas de apps já aconteceram no app → registra mesmo assim.
     if source != 'app':
         from app.estoque import faltas_estoque
         faltas = faltas_estoque(current_user.tenant,
-                                [(i.get('product_id'), i.get('quantity', 0), i.get('name', '')) for i in items])
+                                [(i.get('product_id'), i.get('quantity', 0), i.get('name', ''),
+                                  _esc.get(id(i), ([], 0))[0]) for i in items])
         if faltas:
             return jsonify({'error': 'Estoque insuficiente:\n• ' + '\n• '.join(faltas)}), 409
 
@@ -241,12 +255,13 @@ def confirmar():
                 _prod_cache[pid] = Product.query.filter_by(id=pid, tenant_id=tid()).first()
             p = _prod_cache[pid]
             if p:
+                extra = _esc.get(id(item), ([], 0.0))[1]   # opções do combo com valor a mais
                 if source != 'loja':          # venda de app: sempre o preço normal
                     _proprio[id(item)] = False
-                    return p.sale_price
+                    return p.sale_price + extra
                 preco, proprio = preco_item(p, bool(item.get('gelado')), preco_cartao, evento_on)
                 _proprio[id(item)] = proprio
-                return preco
+                return preco + extra
         # Produto sem ID (item avulso): aceita o preço do cliente
         _proprio[id(item)] = False
         return float(item.get('unit_price', 0))
@@ -320,71 +335,31 @@ def confirmar():
         if pid and prod is None:
             prod = Product.query.filter_by(id=pid, tenant_id=tid()).first()
         unit_price_srv = _preco_servidor(i)
+        escolhas = _esc.get(id(i), ([], 0))[0]
+        custo = _custo_efetivo(prod) if prod else 0
+        for e in escolhas:     # custo do combo inclui as opções escolhidas
+            custo += _custo_efetivo(Product.query.filter_by(id=e['product_id'], tenant_id=tid()).first()) * e['qty']
         item = SaleItem(
             sale_id      = sale.id,
             product_id   = pid,
-            product_name = i['name'],
+            product_name = nome_com_escolhas(i['name'], escolhas),
             unit_price   = unit_price_srv,
-            cost_price   = _custo_efetivo(prod) if prod else 0,
+            cost_price   = custo,
             quantity     = qty,
             total        = unit_price_srv * qty,
+            escolhas     = _json.dumps(escolhas, ensure_ascii=False) if escolhas else None,
         )
         db.session.add(item)
 
-        # desconta estoque e registra movimentação
+        # desconta estoque e registra movimentação (simples, pack, combo fixo e/ou com escolhas)
         if pid:
             if not prod:
                 prod = Product.query.filter_by(id=pid, tenant_id=tid()).first()
             if prod:
+                from app.estoque import baixar_estoque
                 mot = f'Venda App #{sale.sale_number or sale.id} ({app_name})' if source == 'app' and app_name else f'Venda #{sale.sale_number or sale.id}'
-                combo_items = ComboItem.query.filter_by(combo_id=pid).all()
-                if combo_items:
-                    # Combo: deduz estoque dos componentes
-                    for ci in combo_items:
-                        comp = Product.query.filter_by(id=ci.component_id, tenant_id=tid()).first()
-                        if comp:
-                            # componente pack → baixa do produto unitário pai
-                            comp, mult = alvo_estoque(comp, tid())
-                            total_deduct = int(ci.quantity * qty) * mult
-                            comp.stock_quantity = max(0, comp.stock_quantity - total_deduct)
-                            db.session.add(StockMovement(
-                                tenant_id    = tid(),
-                                product_id   = comp.id,
-                                product_name = comp.name,
-                                type         = 'saida',
-                                quantity     = total_deduct,
-                                motive       = f'Combo "{prod.name}" — {mot}',
-                                user_id      = _user_id(),
-                                user_name    = current_user.display_name or current_user.username,
-                            ))
-                elif prod.pack_parent_id and prod.pack_qty:
-                    # Pack: deduz do produto pai
-                    parent = Product.query.filter_by(id=prod.pack_parent_id, tenant_id=tid()).first()
-                    if parent:
-                        total_deduct = int(prod.pack_qty * qty)
-                        parent.stock_quantity = max(0, parent.stock_quantity - total_deduct)
-                        db.session.add(StockMovement(
-                            tenant_id    = tid(),
-                            product_id   = parent.id,
-                            product_name = parent.name,
-                            type         = 'saida',
-                            quantity     = total_deduct,
-                            motive       = f'Pack "{prod.name}" ({prod.pack_qty}un) — {mot}',
-                            user_id      = _user_id(),
-                            user_name    = current_user.display_name or current_user.username,
-                        ))
-                else:
-                    prod.stock_quantity = max(0, prod.stock_quantity - int(qty))
-                    db.session.add(StockMovement(
-                        tenant_id    = tid(),
-                        product_id   = prod.id,
-                        product_name = prod.name,
-                        type         = 'saida',
-                        quantity     = int(qty),
-                        motive       = mot,
-                        user_id      = _user_id(),
-                        user_name    = current_user.display_name or current_user.username,
-                    ))
+                baixar_estoque(prod, qty, tid(), escolhas, mot, _user_id(),
+                               current_user.display_name or current_user.username)
 
     try:
         db.session.commit()

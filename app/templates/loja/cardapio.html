@@ -501,6 +501,8 @@ body.moderno .sheet-body{flex:none;overflow:visible;padding-bottom:calc(18px + e
              display:flex;align-items:center;justify-content:center;font-size:.75rem;transition:all .2s;"></div>
       </button>
     </div>
+    <!-- Combo: grupos de escolha ("Escolha seu Gelo") -->
+    <div id="gruposRow" style="display:none;"></div>
     <!-- Adicionais / Complementos (lanchonete) -->
     <div id="addonsRow" style="display:none;">
       <div class="compl-head">
@@ -863,7 +865,52 @@ function _precoAtualSheet() {
   for (const idx in _prodSheetAddons) {
     if (addons[idx]) base += (addons[idx].price || 0) * _prodSheetAddons[idx];
   }
-  return base;
+  return base + _extraEscolhas();
+}
+
+// ── Combo com grupos de escolha ──
+let _escSel = {};   // {grupo: {product_id: qtd}}
+function _somaG(gi) { return Object.values(_escSel[gi] || {}).reduce((a, b) => a + b, 0); }
+function _extraEscolhas() {
+  let t = 0;
+  ((_prodSheet && _prodSheet.grupos) || []).forEach((g, gi) =>
+    g.opcoes.forEach(o => { t += (o.extra || 0) * ((_escSel[gi] || {})[o.product_id] || 0); }));
+  return t;
+}
+function _renderGruposSheet(prod) {
+  const row = document.getElementById('gruposRow');
+  const gs = prod.grupos || [];
+  if (!gs.length) { row.style.display = 'none'; row.innerHTML = ''; return; }
+  row.innerHTML = gs.map((g, gi) => {
+    const n = _somaG(gi), falta = g.obrigatorio && n < g.qtd;
+    return `<div class="compl-head">
+        <div class="compl-title">${_escapeHtml(g.nome)}</div>
+        <div class="compl-sub" style="${falta ? 'color:#e67e22;font-weight:700;' : ''}">${g.obrigatorio ? 'Obrigatório' : 'Opcional'} · escolha ${g.qtd} (${n}/${g.qtd})</div>
+      </div>` + g.opcoes.map(o => {
+        const q = (_escSel[gi] || {})[o.product_id] || 0, sem = o.disp <= 0;
+        const ctrl = sem ? '<span style="color:#c0392b;font-size:.8rem;font-weight:700;">Esgotado</span>'
+          : q > 0 ? `<button class="addon-qbtn" type="button" onclick="escQty(${gi},${o.product_id},-1)">−</button><span class="addon-qnum">${q}</span><button class="addon-qbtn" type="button" onclick="escQty(${gi},${o.product_id},1)">+</button>`
+          : `<button class="addon-add" type="button" onclick="escQty(${gi},${o.product_id},1)">+</button>`;
+        return `<div class="addon-item" style="${sem ? 'opacity:.5;' : ''}">
+          <span class="addon-item-name">${_escapeHtml(o.nome)}</span>
+          ${o.extra > 0 ? `<span class="addon-item-price">+ R$ ${fmt(o.extra)}</span>` : ''}
+          <div class="addon-ctrl ${q > 0 ? 'has' : ''}">${ctrl}</div></div>`; }).join('');
+  }).join('');
+  row.style.display = '';
+}
+function escQty(gi, pid, d) {
+  const g = _prodSheet.grupos[gi], op = g.opcoes.find(o => o.product_id === pid);
+  const sel = _escSel[gi] = _escSel[gi] || {};
+  const novo = (sel[pid] || 0) + d;
+  if (novo < 0) return;
+  if (d > 0 && _somaG(gi) >= g.qtd) {
+    if (g.qtd === 1) { _escSel[gi] = {}; _escSel[gi][pid] = 1; _renderGruposSheet(_prodSheet); _atualizarSheetQty(); return; }
+    alert(`${g.nome}: escolha no máximo ${g.qtd}.`); return;
+  }
+  if (d > 0 && novo > op.disp) { alert(`Não temos mais "${op.nome}" disponível.`); return; }
+  sel[pid] = novo; if (!novo) delete sel[pid];
+  _renderGruposSheet(_prodSheet);
+  _atualizarSheetQty();
 }
 
 function _renderAddonsSheet(prod) {
@@ -934,6 +981,7 @@ function addItem(id) {
   _prodSheet = prod;
   _prodSheetGelado = false;
   _prodSheetAddons = {};
+  _escSel = {};
   _prodSheetQty = 1;
 
   // Imagem
@@ -980,6 +1028,7 @@ function addItem(id) {
     geladoRow.style.display = 'none';
   }
 
+  _renderGruposSheet(prod);
   // Adicionais + observação por item (lanchonete)
   _renderAddonsSheet(prod);
   const obsRow = document.getElementById('obsItemRow');
@@ -1026,8 +1075,22 @@ function prodQtyInput(el) {
 
 function confirmarAddItem() {
   if (!_prodSheet) return;
+  // Combo: confere os grupos obrigatórios e monta as escolhas
+  const escolhas = [];
+  const gs = _prodSheet.grupos || [];
+  for (let gi = 0; gi < gs.length; gi++) {
+    const g = gs[gi];
+    if (g.obrigatorio && _somaG(gi) < g.qtd) { alert(`${g.nome}: escolha ${g.qtd}.`); return; }
+    g.opcoes.forEach(o => { const q = (_escSel[gi] || {})[o.product_id] || 0;
+      if (q) escolhas.push({grupo: gi, product_id: o.product_id, qty: q, nome: o.nome}); });
+  }
+  for (const e of escolhas) {
+    const o = gs[e.grupo].opcoes.find(x => x.product_id === e.product_id);
+    if (e.qty * _prodSheetQty > o.disp) { alert(`Não temos "${o.nome}" suficiente para ${_prodSheetQty} combo(s).`); return; }
+  }
+  const descEsc = escolhas.map(e => (e.qty > 1 ? e.qty + 'x ' : '') + e.nome).join(', ');
   const preco = _precoAtualSheet();
-  const nome  = _prodSheetGelado ? _prodSheet.name + ' Gelado' : _prodSheet.name;
+  const nome  = (_prodSheetGelado ? _prodSheet.name + ' Gelado' : _prodSheet.name) + (descEsc ? ` (${descEsc})` : '');
   const addonsProd = _prodSheet.addons || [];
   const selAddons  = Object.keys(_prodSheetAddons).sort((a, b) => a - b)
     .map(idx => ({ name: addonsProd[idx].name, price: addonsProd[idx].price || 0,
@@ -1036,7 +1099,8 @@ function confirmarAddItem() {
   const obs    = obsInp ? obsInp.value.trim() : '';
   // Assinatura: mesmo produto com adicionais/obs diferentes = linha separada
   const sig = [_prodSheet.id, _prodSheetGelado,
-               selAddons.map(a => a.name + 'x' + a.qty).join(','), obs].join('|');
+               selAddons.map(a => a.name + 'x' + a.qty).join(','), obs,
+               escolhas.map(e => e.grupo + ':' + e.product_id + 'x' + e.qty).join(',')].join('|');
   const idx = carrinho.findIndex(i => i.sig === sig);
   const lim = _limiteProd(_prodSheet, idx >= 0 ? sig : null);
   if (_prodSheetQty > lim) { _avisoLimite(_prodSheet, lim); return; }
@@ -1045,7 +1109,7 @@ function confirmarAddItem() {
   } else {
     carrinho.push({ id: _prodSheet.id, name: nome, price: preco, qty: _prodSheetQty,
                     thumb: _prodSheet.thumb || null, gelado: _prodSheetGelado, ..._basesCartao(_prodSheet, _prodSheetGelado, preco),
-                    addons: selAddons, obs: obs, sig: sig });
+                    addons: selAddons, obs: obs, sig: sig, escolhas: escolhas });
   }
   atualizarCartUI();
   fecharProdSheetDireto();
@@ -1364,6 +1428,7 @@ function fazerPedido() {
         gelado:     !!i.gelado,
         quantity:   i.qty,
         addons:     i.addons || [],
+        escolhas:   i.escolhas || [],
         notes:      i.obs || '',
       })),
     }),
