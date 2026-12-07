@@ -50,7 +50,7 @@ def passos_guia():
          'texto': 'Toque nos produtos, escolha a forma de pagamento e finalize. Use o 🧊 no item para cobrar gelado.',
          'url': url_for('sales.nova'), 'botao': 'Nova venda'},
         {'feito': bool(cfg.get('guia_link_visto')), 'titulo': 'Conheça seu link de pedidos',
-         'texto': 'Seus clientes pedem pelo celular, sem comissão. Mande o link no WhatsApp e no Instagram.',
+         'texto': 'Seus clientes pedem pelo celular, sem comissão. Atenção: o link só fica online com o caixa aberto. Mande o link no WhatsApp e no Instagram.',
          'url': url_for('ajuda.ver_link'), 'botao': 'Ver meu link', 'nova_aba': True},
         {'feito': fechou, 'titulo': 'Feche o caixa no fim do dia',
          'texto': 'O sistema confere Pix, cartão e dinheiro e mostra se faltou ou sobrou.',

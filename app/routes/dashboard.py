@@ -157,7 +157,9 @@ def index():
         return render_template('dashboard/novo.html', tenant=tenant,
                                d=dados_novo(tenant, request.args.get('periodo', 'hoje')))
 
-    return render_template('dashboard/index.html',
+    from app.models.cash import CashRegister as _CR
+    loja_caixa_aberto = _CR.query.filter_by(tenant_id=tid, status='open').first() is not None
+    return render_template('dashboard/index.html', loja_caixa_aberto=loja_caixa_aberto,
         tenant=tenant,
         qtd_vendas=len(vendas_hoje),
         total_dinheiro=total_dinheiro,

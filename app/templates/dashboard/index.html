@@ -30,6 +30,14 @@
   {% endif %}
   </div>
 </div>
+{% if not current_user.is_master and not loja_caixa_aberto %}
+<div class="alert alert-warning d-flex align-items-center gap-2 mx-3 mt-2 mb-0 py-2">
+  <i class="bi bi-shop fs-5"></i>
+  <div class="flex-grow-1 small"><strong>Seu link de pedidos está fechado.</strong>
+    Ele só fica online para os clientes quando há um <strong>caixa aberto</strong>. Abra o caixa para começar a receber pedidos pelo link.</div>
+  <a href="{{ url_for('cash.index') }}" class="btn btn-sm btn-warning fw-semibold text-nowrap">Abrir caixa</a>
+</div>
+{% endif %}
 
 <!-- Status do caixa -->
 {% if caixas_abertos %}
