@@ -85,14 +85,15 @@ def validar_escolhas(prod, escolhas_raw, tenant_id):
     if not grupos:
         return [], 0.0, None
     soma = [0] * len(grupos)
-    vistos = set()
+    vistos = {}      # (grupo, produto) -> posição em out (a mesma opção pode vir repetida)
     out, extra = [], 0.0
     for e in escolhas_raw or []:
         try:
             gi, pid = int(e.get('grupo')), int(e.get('product_id'))
+            vezes = int(e.get('vezes') or 1)
         except (TypeError, ValueError, AttributeError):
             return [], 0.0, f'Escolha inválida em "{prod.name}".'
-        if gi < 0 or gi >= len(grupos) or (gi, pid) in vistos:
+        if gi < 0 or gi >= len(grupos) or vezes < 1:
             return [], 0.0, f'Escolha inválida em "{prod.name}".'
         op = next((o for o in grupos[gi]['opcoes'] if o['product_id'] == pid), None)
         if op is None:
@@ -100,16 +101,19 @@ def validar_escolhas(prod, escolhas_raw, tenant_id):
         comp = Product.query.filter_by(id=pid, tenant_id=tenant_id).first()
         if comp is None:
             return [], 0.0, f'Opção não encontrada em "{prod.name}".'
-        vistos.add((gi, pid))
-        q = int(op.get('qtd') or 1)
-        soma[gi] += 1
-        out.append({'product_id': pid, 'qty': q, 'nome': comp.name, 'extra': op['extra']})
-        extra += op['extra']
+        q = int(op.get('qtd') or 1) * vezes
+        soma[gi] += vezes
+        if (gi, pid) in vistos:
+            out[vistos[(gi, pid)]]['qty'] += q
+        else:
+            vistos[(gi, pid)] = len(out)
+            out.append({'product_id': pid, 'qty': q, 'nome': comp.name, 'extra': op['extra']})
+        extra += op['extra'] * vezes
     for gi, g in enumerate(grupos):
         if soma[gi] > g['qtd']:
-            return [], 0.0, f'"{g["nome"]}": escolha no máximo {g["qtd"]} opção(ões).'
+            return [], 0.0, f'"{g["nome"]}": escolha no máximo {g["qtd"]}.'
         if g.get('obrigatorio', True) and soma[gi] < g['qtd']:
-            return [], 0.0, f'"{prod.name}": {g["nome"]} — escolha {g["qtd"]} opção(ões).'
+            return [], 0.0, f'"{prod.name}": {g["nome"]} — escolha {g["qtd"]}.'
     return out, round(extra, 2), None
 
 

@@ -946,7 +946,7 @@ function renderGrupos() {
                  placeholder="Ex.: Escolha seu Gelo" oninput="setG(${gi}, 'nome', this.value)">
         </div>
         <div class="col-6 col-md-2">
-          <label class="form-label small fw-semibold mb-1" title="Quantas opções diferentes o cliente escolhe neste grupo">Quantas opções escolher</label>
+          <label class="form-label small fw-semibold mb-1" title="Quantas escolhas o cliente faz no grupo. Ele pode repetir a mesma opção (ex.: 2 Morango + 3 Coco = 5)">Quantos escolher</label>
           <input type="number" class="form-control form-control-sm" min="1" max="50" value="${g.qtd}"
                  onchange="setG(${gi}, 'qtd', this.value)">
         </div>
