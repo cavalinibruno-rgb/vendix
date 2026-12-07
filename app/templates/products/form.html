@@ -909,10 +909,11 @@ function setG(gi, campo, v) {
   combosGrupos[gi][campo] = v; syncGrupos();
 }
 function setExtra(gi, oi, v) { combosGrupos[gi].opcoes[oi].extra = Math.max(0, parseFloat(String(v).replace(',', '.')) || 0); syncGrupos(); }
+function setQtdOp(gi, oi, v) { combosGrupos[gi].opcoes[oi].qtd = Math.max(1, parseInt(v) || 1); syncGrupos(); }
 function delOpcao(gi, oi) { combosGrupos[gi].opcoes.splice(oi, 1); renderGrupos(); }
 function addOpcao(gi, p) {
   const g = combosGrupos[gi];
-  if (!g.opcoes.find(o => o.product_id === p.id)) g.opcoes.push({product_id: p.id, nome: p.name, extra: 0});
+  if (!g.opcoes.find(o => o.product_id === p.id)) g.opcoes.push({product_id: p.id, nome: p.name, extra: 0, qtd: 1});
   renderGrupos();
 }
 function buscarOpcao(gi, el) {
@@ -945,7 +946,7 @@ function renderGrupos() {
                  placeholder="Ex.: Escolha seu Gelo" oninput="setG(${gi}, 'nome', this.value)">
         </div>
         <div class="col-6 col-md-2">
-          <label class="form-label small fw-semibold mb-1">Quantos escolher</label>
+          <label class="form-label small fw-semibold mb-1" title="Quantas opções diferentes o cliente escolhe neste grupo">Quantas opções escolher</label>
           <input type="number" class="form-control form-control-sm" min="1" max="50" value="${g.qtd}"
                  onchange="setG(${gi}, 'qtd', this.value)">
         </div>
@@ -960,8 +961,13 @@ function renderGrupos() {
           <button type="button" class="btn btn-sm btn-outline-danger" title="Remover grupo" onclick="delGrupo(${gi})"><i class="bi bi-trash"></i></button>
         </div>
       </div>
+      ${g.opcoes.length ? `<div class="d-flex gap-2 small text-muted fw-semibold mb-1 px-1">
+          <span style="width:80px;">Qtd (estoque)</span><span class="flex-grow-1">Produto</span><span style="width:205px;">Valor a mais</span></div>` : ''}
       ${g.opcoes.map((o, oi) => `
         <div class="d-flex align-items-center gap-2 mb-1">
+          <input type="number" class="form-control form-control-sm text-center" style="width:64px;" min="1" max="999"
+                 value="${o.qtd || 1}" title="Unidades que baixam do estoque" onchange="setQtdOp(${gi}, ${oi}, this.value)">
+          <span class="small text-muted">x</span>
           <span class="flex-grow-1 small fw-semibold">${_esc(o.nome || ('#' + o.product_id))}</span>
           <span class="small text-muted">Valor a mais R$</span>
           <input type="text" inputmode="decimal" class="form-control form-control-sm" style="width:90px;"

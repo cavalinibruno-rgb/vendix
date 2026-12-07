@@ -773,7 +773,7 @@ function _compsHtml(p) {
   // Grupos de escolha: "Escolha seu Gelo" (2) -> "2x Gelo à sua escolha"
   const grupos = (p.grupos || []).map(g => {
     const nome = String(g.nome || '').replace(/^\s*escolha\s+(o\s+|a\s+)?(seu|sua|seus|suas|o|a|os|as)?\s*/i, '') || g.nome;
-    return `<b>${g.qtd}x</b> ${_escapeHtml(nome)} <i style="opacity:.75">à sua escolha</i>`;
+    return `${_escapeHtml(nome)} <i style="opacity:.75">à sua escolha</i>`;
   });
   const linhas = fixos.concat(grupos);
   if (!linhas.length) return '';
@@ -890,14 +890,14 @@ function _renderGruposSheet(prod) {
     const n = _somaG(gi), falta = g.obrigatorio && n < g.qtd;
     return `<div class="compl-head">
         <div class="compl-title" style="color:#ff8a00;font-weight:800;">${_escapeHtml(g.nome)}</div>
-        <div class="compl-sub" style="${falta ? 'color:#e67e22;font-weight:700;' : ''}">${g.obrigatorio ? 'Obrigatório' : 'Opcional'} · escolha ${g.qtd} (${n}/${g.qtd})</div>
+        <div class="compl-sub" style="${falta ? 'color:#e67e22;font-weight:700;' : ''}">${g.obrigatorio ? 'Obrigatório' : 'Opcional'} · escolha ${g.qtd} ${g.qtd > 1 ? 'opções' : 'opção'} (${n}/${g.qtd})</div>
       </div>` + g.opcoes.map(o => {
-        const q = (_escSel[gi] || {})[o.product_id] || 0, sem = o.disp <= 0;
-        const ctrl = sem ? '<span style="color:#c0392b;font-size:.8rem;font-weight:700;">Esgotado</span>'
-          : q > 0 ? `<button class="addon-qbtn" type="button" onclick="escQty(${gi},${o.product_id},-1)">−</button><span class="addon-qnum">${q}</span><button class="addon-qbtn" type="button" onclick="escQty(${gi},${o.product_id},1)">+</button>`
+        const q = (_escSel[gi] || {})[o.product_id] || 0, sem = o.disp < (o.qtd || 1);
+        const ctrl = sem && !q ? '<span style="color:#c0392b;font-size:.8rem;font-weight:700;">Esgotado</span>'
+          : q > 0 ? `<button class="addon-qbtn" type="button" onclick="escQty(${gi},${o.product_id},1)">✓</button>`
           : `<button class="addon-add" type="button" onclick="escQty(${gi},${o.product_id},1)">+</button>`;
-        return `<div class="addon-item" style="${sem ? 'opacity:.5;' : ''}">
-          <span class="addon-item-name">${_escapeHtml(o.nome)}</span>
+        return `<div class="addon-item" style="${sem && !q ? 'opacity:.5;' : ''}">
+          <span class="addon-item-name">${(o.qtd || 1) > 1 ? '<b>' + o.qtd + 'x</b> ' : ''}${_escapeHtml(o.nome)}</span>
           ${o.extra > 0 ? `<span class="addon-item-price">+ R$ ${fmt(o.extra)}</span>` : ''}
           <div class="addon-ctrl ${q > 0 ? 'has' : ''}">${ctrl}</div></div>`; }).join('');
   }).join('');
@@ -906,13 +906,13 @@ function _renderGruposSheet(prod) {
 function escQty(gi, pid, d) {
   const g = _prodSheet.grupos[gi], op = g.opcoes.find(o => o.product_id === pid);
   const sel = _escSel[gi] = _escSel[gi] || {};
-  const novo = (sel[pid] || 0) + d;
-  if (novo < 0) return;
+  if (d > 0 && sel[pid]) d = -1;                 // tocar de novo desmarca
+  const novo = d > 0 ? 1 : 0;
   if (d > 0 && _somaG(gi) >= g.qtd) {
     if (g.qtd === 1) { _escSel[gi] = {}; _escSel[gi][pid] = 1; _renderGruposSheet(_prodSheet); _atualizarSheetQty(); return; }
-    alert(`${g.nome}: escolha no máximo ${g.qtd}.`); return;
+    alert(`${g.nome}: escolha no máximo ${g.qtd} opção(ões). Desmarque uma para trocar.`); return;
   }
-  if (d > 0 && novo > op.disp) { alert(`Não temos mais "${op.nome}" disponível.`); return; }
+  if (d > 0 && (op.qtd || 1) > op.disp) { alert(`Não temos mais "${op.nome}" disponível.`); return; }
   sel[pid] = novo; if (!novo) delete sel[pid];
   _renderGruposSheet(_prodSheet);
   _atualizarSheetQty();
@@ -1085,9 +1085,9 @@ function confirmarAddItem() {
   const gs = _prodSheet.grupos || [];
   for (let gi = 0; gi < gs.length; gi++) {
     const g = gs[gi];
-    if (g.obrigatorio && _somaG(gi) < g.qtd) { alert(`${g.nome}: escolha ${g.qtd}.`); return; }
-    g.opcoes.forEach(o => { const q = (_escSel[gi] || {})[o.product_id] || 0;
-      if (q) escolhas.push({grupo: gi, product_id: o.product_id, qty: q, nome: o.nome}); });
+    if (g.obrigatorio && _somaG(gi) < g.qtd) { alert(`${g.nome}: escolha ${g.qtd} opção(ões).`); return; }
+    g.opcoes.forEach(o => { if ((_escSel[gi] || {})[o.product_id])
+      escolhas.push({grupo: gi, product_id: o.product_id, qty: o.qtd || 1, nome: o.nome}); });
   }
   for (const e of escolhas) {
     const o = gs[e.grupo].opcoes.find(x => x.product_id === e.product_id);

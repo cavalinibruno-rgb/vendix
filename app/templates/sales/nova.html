@@ -1159,13 +1159,13 @@ function _extraEsc() {
 function escAdj(gi, pid, d) {
   const g = prodModalAtual.grupos[gi], op = g.opcoes.find(o => o.product_id === pid);
   const sel = escSel[gi] = escSel[gi] || {};
-  const atual = sel[pid] || 0, novo = atual + d;
-  if (novo < 0) return;
+  if (d > 0 && sel[pid]) d = -1;                 // clicar de novo desmarca
+  const novo = d > 0 ? 1 : 0;
   if (d > 0 && _somaGrupo(gi) >= g.qtd) {
     if (g.qtd === 1) { escSel[gi] = {}; escSel[gi][pid] = 1; renderGruposModal(); return; }  // troca a escolha
-    aviso(`"${g.nome}": escolha no máximo ${g.qtd}.`); return;
+    aviso(`"${g.nome}": escolha no máximo ${g.qtd} opção(ões). Desmarque uma para trocar.`); return;
   }
-  if (d > 0 && origem !== 'app' && novo > op.disp) { aviso(`"${op.nome}" está sem estoque suficiente.`); return; }
+  if (d > 0 && origem !== 'app' && (op.qtd || 1) > op.disp) { aviso(`"${op.nome}" está sem estoque suficiente.`); return; }
   sel[pid] = novo; if (!novo) delete sel[pid];
   renderGruposModal();
 }
@@ -1180,12 +1180,10 @@ function renderGruposModal() {
         <span style="color:#ffb340;font-weight:700;">${g.nome}${g.obrigatorio ? ' <span class="text-warning">*</span>' : ''}</span>
         <span class="${ok ? 'text-success' : 'text-warning'}">${n}/${g.qtd}</span></div>
       ${g.opcoes.map(o => {
-        const q = (escSel[gi] || {})[o.product_id] || 0, sem = origem !== 'app' && o.disp <= 0;
+        const q = (escSel[gi] || {})[o.product_id] || 0, sem = origem !== 'app' && o.disp < (o.qtd || 1);
         return `<div class="d-flex align-items-center gap-2 py-1 ${sem ? 'opacity-50' : ''}">
-          <span class="flex-grow-1 small">${o.nome}${o.extra > 0 ? ` <span class="text-warning">+ R$ ${fmtNum(o.extra)}</span>` : ''}${sem ? ' <span class="text-danger">(sem estoque)</span>' : ''}</span>
-          <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0" onclick="escAdj(${gi}, ${o.product_id}, -1)" ${q ? '' : 'disabled'}>−</button>
-          <span class="small fw-bold" style="width:18px;text-align:center;">${q}</span>
-          <button type="button" class="btn btn-sm btn-outline-warning px-2 py-0" onclick="escAdj(${gi}, ${o.product_id}, 1)" ${sem ? 'disabled' : ''}>+</button>
+          <span class="flex-grow-1 small">${(o.qtd || 1) > 1 ? '<b>' + o.qtd + 'x</b> ' : ''}${o.nome}${o.extra > 0 ? ` <span class="text-warning">+ R$ ${fmtNum(o.extra)}</span>` : ''}${sem ? ' <span class="text-danger">(sem estoque)</span>' : ''}</span>
+          <button type="button" class="btn btn-sm ${q ? 'btn-success' : 'btn-outline-warning'} px-2 py-0" onclick="escAdj(${gi}, ${o.product_id}, 1)" ${sem && !q ? 'disabled' : ''}>${q ? '✓ Escolhido' : 'Escolher'}</button>
         </div>`; }).join('')}
     </div>`; }).join('');
   const ex = _extraEsc();
@@ -1206,9 +1204,9 @@ function confirmarAddProd() {
   if (prodModalAtual.grupos && prodModalAtual.grupos.length) {
     for (let gi = 0; gi < prodModalAtual.grupos.length; gi++) {
       const g = prodModalAtual.grupos[gi], n = _somaGrupo(gi);
-      if (g.obrigatorio && n < g.qtd) { aviso(`${g.nome}: escolha ${g.qtd}.`); return; }
-      g.opcoes.forEach(o => { const q = (escSel[gi] || {})[o.product_id] || 0;
-        if (q) escolhas.push({grupo: gi, product_id: o.product_id, qty: q, nome: o.nome}); });
+      if (g.obrigatorio && n < g.qtd) { aviso(`${g.nome}: escolha ${g.qtd} opção(ões).`); return; }
+      g.opcoes.forEach(o => { if ((escSel[gi] || {})[o.product_id])
+        escolhas.push({grupo: gi, product_id: o.product_id, qty: o.qtd || 1, nome: o.nome}); });
     }
     for (const e of escolhas) {
       const o = prodModalAtual.grupos[e.grupo].opcoes.find(x => x.product_id === e.product_id);

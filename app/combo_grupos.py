@@ -3,7 +3,8 @@
 Formato salvo em Product.combo_grupos (JSON):
   [{"nome": "Escolha seu Gelo", "obrigatorio": true, "qtd": 2,
     "opcoes": [{"product_id": 12, "extra": 0.0}, ...]}, ...]
-  - qtd: quantas unidades escolher no grupo (pode repetir a mesma opção);
+  - qtd: quantas OPÇÕES diferentes o cliente escolhe no grupo (ex.: 1 de 3);
+  - opção.qtd: unidades que a opção baixa do estoque (ex.: 5x Gelo de Coco);
   - extra: valor a mais da opção (0 = não cobra nada além do preço do combo).
 
 Escolhas de uma venda (SaleItem.escolhas / item do pedido), já validadas:
@@ -49,7 +50,11 @@ def limpar_grupos(raw_list):
                 extra = max(0.0, round(float(str(o.get('extra') or 0).replace(',', '.')), 2))
             except (TypeError, ValueError):
                 extra = 0.0
-            opcoes.append({'product_id': pid, 'extra': extra})
+            try:
+                oq = max(1, min(int(float(str(o.get('qtd') or 1).replace(',', '.'))), 999))
+            except (TypeError, ValueError):
+                oq = 1
+            opcoes.append({'product_id': pid, 'extra': extra, 'qtd': oq})
         if nome and opcoes:
             out.append({'nome': nome, 'obrigatorio': bool(g.get('obrigatorio', True)),
                         'qtd': qtd, 'opcoes': opcoes})
@@ -71,7 +76,8 @@ def escolhas_de(item):
 def validar_escolhas(prod, escolhas_raw, tenant_id):
     """Valida as escolhas enviadas pelo PDV/link contra os grupos do produto.
 
-    escolhas_raw: [{"grupo": idx, "product_id": id, "qty": n}, ...]
+    escolhas_raw: [{"grupo": idx, "product_id": id}, ...]  (cada opção no máximo 1 vez por grupo;
+    a quantidade que baixa do estoque é a cadastrada na opção)
     Retorna (escolhas_normalizadas, extra_por_combo, erro_ou_None).
     Nunca confia em preço/nome vindos do cliente."""
     from app.models.product import Product
@@ -79,13 +85,14 @@ def validar_escolhas(prod, escolhas_raw, tenant_id):
     if not grupos:
         return [], 0.0, None
     soma = [0] * len(grupos)
+    vistos = set()
     out, extra = [], 0.0
     for e in escolhas_raw or []:
         try:
-            gi, pid, q = int(e.get('grupo')), int(e.get('product_id')), int(e.get('qty') or 1)
+            gi, pid = int(e.get('grupo')), int(e.get('product_id'))
         except (TypeError, ValueError, AttributeError):
             return [], 0.0, f'Escolha inválida em "{prod.name}".'
-        if gi < 0 or gi >= len(grupos) or q < 1:
+        if gi < 0 or gi >= len(grupos) or (gi, pid) in vistos:
             return [], 0.0, f'Escolha inválida em "{prod.name}".'
         op = next((o for o in grupos[gi]['opcoes'] if o['product_id'] == pid), None)
         if op is None:
@@ -93,14 +100,16 @@ def validar_escolhas(prod, escolhas_raw, tenant_id):
         comp = Product.query.filter_by(id=pid, tenant_id=tenant_id).first()
         if comp is None:
             return [], 0.0, f'Opção não encontrada em "{prod.name}".'
-        soma[gi] += q
+        vistos.add((gi, pid))
+        q = int(op.get('qtd') or 1)
+        soma[gi] += 1
         out.append({'product_id': pid, 'qty': q, 'nome': comp.name, 'extra': op['extra']})
-        extra += op['extra'] * q
+        extra += op['extra']
     for gi, g in enumerate(grupos):
         if soma[gi] > g['qtd']:
-            return [], 0.0, f'"{g["nome"]}": escolha no máximo {g["qtd"]}.'
+            return [], 0.0, f'"{g["nome"]}": escolha no máximo {g["qtd"]} opção(ões).'
         if g.get('obrigatorio', True) and soma[gi] < g['qtd']:
-            return [], 0.0, f'"{prod.name}": {g["nome"]} — escolha {g["qtd"]}.'
+            return [], 0.0, f'"{prod.name}": {g["nome"]} — escolha {g["qtd"]} opção(ões).'
     return out, round(extra, 2), None
 
 
@@ -131,7 +140,8 @@ def grupos_para_tela(prod, tenant_id, controla_estoque=True):
             if p is None or not p.active:
                 continue
             disp = disponivel(p, tenant_id, cache) if controla_estoque else 9999
-            ops.append({'product_id': p.id, 'nome': p.name, 'extra': o['extra'], 'disp': max(0, int(disp))})
+            ops.append({'product_id': p.id, 'nome': p.name, 'extra': o['extra'], 'qtd': int(o.get('qtd') or 1),
+                        'disp': max(0, int(disp))})
         if ops:
             out.append({'nome': g['nome'], 'obrigatorio': g.get('obrigatorio', True), 'qtd': g['qtd'], 'opcoes': ops})
     return out
