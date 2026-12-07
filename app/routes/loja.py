@@ -495,44 +495,54 @@ def taxa_distancia(slug):
 # ── Rastrear pedido por telefone ou número ──────────────
 @loja_bp.route('/<slug>/rastrear')
 def rastrear(slug):
+    """Cliente rastreia só os pedidos do dia (desde 00:00, ou das últimas 12h para
+    pedidos da madrugada). Pelo telefone, se houver mais de um, mostra a lista."""
+    from datetime import timedelta
     tenant = _get_tenant(slug)
     busca  = request.args.get('q', '').strip()
     erro   = None
-    pedido = None
+    agora  = datetime.now()
+    desde  = min(agora.replace(hour=0, minute=0, second=0, microsecond=0), agora - timedelta(hours=12))
+    base   = PedidoOnline.query.filter(PedidoOnline.tenant_id == tenant.id,
+                                       PedidoOnline.created_at >= desde)
+    pedidos = []
 
     if busca:
-        # Tenta por ID numérico
-        if busca.isdigit():
-            pedido = PedidoOnline.query.filter_by(
-                id=int(busca), tenant_id=tenant.id
-            ).first()
-        # Tenta por telefone (normaliza removendo não-dígitos)
-        if not pedido:
-            tel = ''.join(c for c in busca if c.isdigit())
-            if tel:
-                pedido = PedidoOnline.query.filter_by(
-                    tenant_id=tenant.id, cliente_tel=busca
-                ).order_by(PedidoOnline.created_at.desc()).first()
-                if not pedido and tel != busca:
-                    pedido = PedidoOnline.query.filter(
-                        PedidoOnline.tenant_id == tenant.id,
-                        PedidoOnline.cliente_tel.contains(tel[-8:])
-                    ).order_by(PedidoOnline.created_at.desc()).first()
+        dig = ''.join(c for c in busca if c.isdigit())
+        if busca.isdigit() and len(dig) <= 7:          # número do pedido
+            p = base.filter(PedidoOnline.id == int(busca)).first()
+            pedidos = [p] if p else []
+        if not pedidos and len(dig) >= 8:              # telefone (últimos 8 dígitos)
+            # compara só os dígitos (o telefone pode ter sido gravado com ou sem máscara)
+            pedidos = [p for p in base.order_by(PedidoOnline.created_at.desc()).all()
+                       if ''.join(c for c in (p.cliente_tel or '') if c.isdigit()).endswith(dig[-8:])]
 
-        if not pedido:
-            erro = 'Pedido não encontrado. Verifique o número ou telefone.'
+        if not pedidos:
+            erro = 'Nenhum pedido de hoje encontrado. Verifique o número ou telefone.'
+        elif len(pedidos) == 1:
+            p = pedidos[0]
+            return redirect(url_for('loja.acompanhar', slug=slug, token=p.token or str(p.id)))
+
+    lista = []
+    for p in pedidos:
+        sale = Sale.query.get(p.sale_id) if p.sale_id else None
+        if sale and sale.status == 'cancelled':
+            st = 'Cancelado'
+        elif p.status == 'rejected':
+            st = 'Recusado'
+        elif sale and sale.delivered_at:
+            st = 'Entregue'
+        elif sale and sale.dispatched_at:
+            st = 'Saiu para entrega'
+        elif p.status == 'accepted':
+            st = 'Confirmado'
         else:
-            # Verifica se já foi entregue
-            if pedido.sale_id:
-                sale = Sale.query.get(pedido.sale_id)
-                if sale and sale.delivered_at:
-                    return render_template('loja/rastrear.html',
-                        tenant=tenant, pedido=None, entregue=True, busca=busca)
-            token_acomp = pedido.token or str(pedido.id)
-            return redirect(url_for('loja.acompanhar', slug=slug, token=token_acomp))
-
+            st = 'Aguardando a loja'
+        lista.append({'url': url_for('loja.acompanhar', slug=slug, token=p.token or str(p.id)),
+                      'numero': p.id, 'hora': p.created_at.strftime('%H:%M') if p.created_at else '',
+                      'total': p.total or 0, 'status': st})
     return render_template('loja/rastrear.html',
-        tenant=tenant, pedido=None, entregue=False, busca=busca, erro=erro)
+        tenant=tenant, pedido=None, entregue=False, busca=busca, erro=erro, lista=lista)
 
 
 # ── Acompanhar pedido (cliente) ─────────────────────────
@@ -563,7 +573,9 @@ def pedido_status(slug, token):
     delivered_at = None
     if pedido.sale_id and status == 'accepted':
         sale = Sale.query.get(pedido.sale_id)
-        if sale and sale.delivered_at:
+        if sale and sale.status == 'cancelled':
+            status = 'cancelled'
+        elif sale and sale.delivered_at:
             status = 'delivered'
             dispatched_at = sale.dispatched_at.strftime('%H:%M') if sale.dispatched_at else None
             delivered_at  = sale.delivered_at.strftime('%H:%M')
