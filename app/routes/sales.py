@@ -342,7 +342,7 @@ def confirmar():
         item = SaleItem(
             sale_id      = sale.id,
             product_id   = pid,
-            product_name = nome_com_escolhas(i['name'], escolhas),
+            product_name = nome_com_escolhas(i['name'].split(' (')[0] if escolhas else i['name'], escolhas),
             unit_price   = unit_price_srv,
             cost_price   = custo,
             quantity     = qty,
@@ -576,18 +576,20 @@ def comprovante(sale_id):
     autoprint = request.args.get('autoprint', '0') == '1'
     store_name = current_user.tenant.store_name
 
-    # monta mapa de componentes para combos
-    combo_map = {}
+    # monta, por item, o nome do combo e as linhas "└ 5x Gelo" (fixos + escolhidos)
+    from app.combo_grupos import linhas_cupom
+    combo_map, nome_item = {}, {}
     for item in sale.items:
+        fixos = []
         if item.product_id:
-            ci_list = ComboItem.query.filter_by(combo_id=item.product_id).all()
-            if ci_list:
-                entries = []
-                for ci in ci_list:
-                    comp = Product.query.filter_by(id=ci.component_id, tenant_id=tid()).first()
-                    if comp:
-                        entries.append(type('C', (), {'name': comp.name, 'quantity': ci.quantity})())
-                combo_map[item.product_id] = entries
+            for ci in ComboItem.query.filter_by(combo_id=item.product_id).all():
+                comp = Product.query.filter_by(id=ci.component_id, tenant_id=tid()).first()
+                if comp:
+                    fixos.append((comp.name, ci.quantity))
+        nome, linhas = linhas_cupom(item, fixos)
+        nome_item[item.id] = nome
+        if linhas:
+            combo_map[item.id] = linhas
 
     import json as _json
     payment_entries = []
@@ -603,7 +605,7 @@ def comprovante(sale_id):
     return render_template('sales/receipt.html',
         sale=sale,
         store_name=store_name,
-        combo_map=combo_map,
+        combo_map=combo_map, nome_item=nome_item,
         autoprint=autoprint,
         payment_entries=payment_entries,
         pedido_online=pedido_online,
@@ -625,13 +627,17 @@ def escpos(sale_id):
     cli_tel   = (sale.customer.phone if sale.customer else None) or (pedido_online.cliente_tel  if pedido_online else None)
     cli_end   = pedido_online.endereco if pedido_online else None
 
-    # Monta mapa de composição para combos
-    combo_map = {}
+    # Monta, por item, o nome do combo e as linhas "└ 5x Gelo" (fixos + escolhidos)
+    from app.combo_grupos import linhas_cupom
+    combo_map, nome_item = {}, {}
     for item in sale.items:
+        fixos = []
         if item.product_id:
-            ci_list = ComboItem.query.filter_by(combo_id=item.product_id).all()
-            if ci_list:
-                combo_map[item.product_id] = ci_list
+            fixos = [(ci.component.name, ci.quantity) for ci in
+                     ComboItem.query.filter_by(combo_id=item.product_id).all() if ci.component]
+        nome_item[item.id], linhas = linhas_cupom(item, fixos)
+        if linhas:
+            combo_map[item.id] = linhas
 
     W = current_user.tenant.recibo_cols
     INIT   = b'\x1b@'
@@ -690,7 +696,7 @@ def escpos(sale_id):
             return lines or ['']
 
         for item in sale.items:
-            full_nm = item.product_name
+            full_nm = nome_item.get(item.id) or item.product_name
             qtd_str = str(int(item.quantity))
             tot_str = f'R${item.total:.2f}'
             # Nome quebra dentro da coluna PRODUTO; QTD e TOTAL ficam na 1ª linha.
@@ -702,11 +708,9 @@ def escpos(sale_id):
             for extra in linhas_nm[1:]:
                 d += LEFT + enc(extra[:NAME_W].ljust(NAME_W) + _dir('', '')) + NL
             # Composição do combo — mantém as barras; a qtd do item vai na QTD
-            if item.product_id and item.product_id in combo_map:
-                for ci in combo_map[item.product_id]:
-                    comp_name = f'  - {ci.component.name}'[:NAME_W].ljust(NAME_W)
-                    comp_qty  = f'{int(ci.quantity * item.quantity)}x'
-                    d += LEFT + enc(comp_name + _dir(comp_qty, '')) + NL
+            for c_nome, c_qtd in combo_map.get(item.id, []):
+                comp_name = f'  └ {int(c_qtd)}x {c_nome}'[:NAME_W].ljust(NAME_W)
+                d += LEFT + enc(comp_name + _dir('', '')) + NL
             d += sep('.')
         d += sep()
         return d

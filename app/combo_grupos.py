@@ -122,6 +122,22 @@ def nome_com_escolhas(nome, escolhas):
     return f'{nome} ({descricao(escolhas)})'[:128] if escolhas else nome
 
 
+def linhas_cupom(item, fixos):
+    """Para o cupom: (nome do combo sem as escolhas, [(nome, qtd total)]) com os itens
+    fixos e os escolhidos, cada um multiplicado pela quantidade de combos.
+    fixos: [(nome, qtd por combo)]."""
+    esc = escolhas_de(item)
+    nome = item.product_name or ''
+    suf = f' ({descricao(esc)})' if esc else ''
+    if suf and nome.endswith(suf):
+        nome = nome[:-len(suf)]
+    elif esc and ' (' in nome:
+        nome = nome.split(' (')[0]
+    q = item.quantity or 1
+    linhas = [(n, qq * q) for n, qq in fixos] + [(e['nome'], (e.get('qty') or 1) * q) for e in esc]
+    return nome, linhas
+
+
 def grupos_para_tela(prod, tenant_id, controla_estoque=True):
     """Grupos com nome e disponibilidade de cada opção, para o PDV e o link de pedidos."""
     from app.models.product import Product

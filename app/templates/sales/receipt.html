@@ -305,15 +305,14 @@
   {% for item in sale.items %}
   <div class="item-block">
     <div class="item-row">
-      <span class="item-name">{{ item.product_name }}</span>
+      <span class="item-name">{{ nome_item.get(item.id, item.product_name) if nome_item is defined else item.product_name }}</span>
       <span class="item-qty">{{ item.quantity|int if item.quantity == item.quantity|int else item.quantity }}</span>
       <span class="item-total">R${{ '%.2f' | format(item.total) }}</span>
     </div>
-    {% if item.product_id in combo_map %}
-      {% for comp in combo_map[item.product_id] %}
+    {% if item.id in combo_map %}
+      {% for c_nome, c_qtd in combo_map[item.id] %}
       <div class="item-comp">
-        <span style="flex:1;">&#x2514; {{ comp.name }}</span>
-        <span style="width:20mm;text-align:right;">{{ (comp.quantity * item.quantity)|int }}x</span>
+        <span style="flex:1;">&#x2514; {{ c_qtd|int }}x {{ c_nome }}</span>
       </div>
       {% endfor %}
     {% endif %}
@@ -477,14 +476,13 @@
   {% for item in sale.items %}
   <div class="cli-item-block">
     <div class="cli-item-row">
-      <span class="cli-item-name">{{ item.product_name }}</span>
+      <span class="cli-item-name">{{ nome_item.get(item.id, item.product_name) if nome_item is defined else item.product_name }}</span>
       <span class="cli-item-qty">{{ item.quantity|int if item.quantity == item.quantity|int else item.quantity }}</span>
     </div>
-    {% if item.product_id in combo_map %}
-      {% for comp in combo_map[item.product_id] %}
+    {% if item.id in combo_map %}
+      {% for c_nome, c_qtd in combo_map[item.id] %}
       <div class="cli-item-comp">
-        <span style="flex:1;">&#x2514; {{ comp.name }}</span>
-        <span style="width:16mm;text-align:right;">{{ (comp.quantity * item.quantity)|int }}x</span>
+        <span style="flex:1;">&#x2514; {{ c_qtd|int }}x {{ c_nome }}</span>
       </div>
       {% endfor %}
     {% endif %}
