@@ -188,7 +188,7 @@ def _coletar_packs_form():
                 'preco':      float(request.form.get(f'packs[{i}][preco]', 0) or 0),
                 'preco_card': float(request.form.get(f'packs[{i}][preco_card]', 0) or 0),
                 'preco_event':float(request.form.get(f'packs[{i}][preco_event]', 0) or 0),
-                'card_extra': max(0.0, float(request.form.get(f'packs[{i}][card_extra]', 0) or 0)),
+                'card_price': max(0.0, float(request.form.get(f'packs[{i}][card_price]', 0) or 0)),
                 'preco_cold':      float(request.form.get(f'packs[{i}][preco_cold]', 0) or 0),
                 'preco_cold_card': float(request.form.get(f'packs[{i}][preco_cold_card]', 0) or 0),
                 'foto_key':   f'packs[{i}][foto]',
@@ -216,7 +216,7 @@ def _criar_packs(parent, packs_data):
             sale_price       = pd['preco'],
             sale_price_card  = pd['preco_card'],
             sale_price_event = pd['preco_event'],
-            card_extra       = pd.get('card_extra', 0),
+            card_price       = pd.get('card_price', 0),
             sale_price_cold      = pd['preco_cold'],
             sale_price_cold_card = pd['preco_cold_card'],
             cost_price           = (parent.cost_price or 0) * pd['qty'],
@@ -328,7 +328,7 @@ def novo():
         sale_price       = float(request.form.get('sale_price', 0) or 0)
         sale_price_card  = float(request.form.get('sale_price_card', 0) or 0)
         sale_price_event = float(request.form.get('sale_price_event', 0) or 0)
-        card_extra       = max(0.0, float(request.form.get('card_extra', 0) or 0))
+        card_price       = max(0.0, float(request.form.get('card_price', 0) or 0))
         sale_price_cold      = float(request.form.get('sale_price_cold', 0) or 0)
         sale_price_cold_card = float(request.form.get('sale_price_cold_card', 0) or 0)
         cost_price           = float(request.form.get('cost_price', 0) or 0)
@@ -360,7 +360,7 @@ def novo():
             description=description,
             sale_price=sale_price,
             sale_price_card=sale_price_card,
-            card_extra=card_extra,
+            card_price=card_price,
             sale_price_event=sale_price_event,
             sale_price_cold=sale_price_cold,
             sale_price_cold_card=sale_price_cold_card,
@@ -436,7 +436,8 @@ def editar(product_id):
         product.sale_price       = float(request.form.get('sale_price', 0) or 0)
         product.sale_price_card  = float(request.form.get('sale_price_card', 0) or 0)
         product.sale_price_event = float(request.form.get('sale_price_event', 0) or 0)
-        product.card_extra       = max(0.0, float(request.form.get('card_extra', 0) or 0))
+        if 'card_price' in request.form:   # modo porcentagem não envia (campo travado)
+            product.card_price = max(0.0, float(request.form.get('card_price', 0) or 0))
         product.sale_price_cold      = float(request.form.get('sale_price_cold', 0) or 0)
         product.sale_price_cold_card = float(request.form.get('sale_price_cold_card', 0) or 0)
         product.cost_price           = float(request.form.get('cost_price', 0) or 0)
@@ -710,7 +711,7 @@ def marca_excluir(brand_id):
 # ── API busca produtos ────────────────────────────────
 def _cols():
     """Colunas leves — exclui image_data para não trazer BYTEA na listagem."""
-    return [Product.id, Product.name, Product.sale_price, Product.sale_price_card, Product.card_extra,
+    return [Product.id, Product.name, Product.sale_price, Product.sale_price_card, Product.card_price,
             Product.sale_price_event, Product.sale_price_cold, Product.sale_price_cold_card, Product.stock_quantity, Product.type_id, Product.brand_id,
             Product.image_url, Product.pack_parent_id, Product.pack_qty, Product.sort_order,
             ((Product.image_data != None) | (Product.image_url != None)).label('has_image')]
@@ -762,7 +763,7 @@ def api_buscar():
         'id': r.id, 'name': r.name,
         'sale_price': r.sale_price,
         'sale_price_card': (extra[r.id].sale_price_card or 0) if r.id in extra else 0,
-        'card_extra': r.card_extra or 0,
+        'card_price': r.card_price or 0,
         'cost_price': (extra[r.id].cost_price or 0) if r.id in extra else 0,
         'stock_quantity': _effective_stock(r, psm),
         'has_image': bool(r.has_image),
@@ -831,7 +832,7 @@ def api_todos():
         'id': r.id, 'name': r.name,
         'sale_price': r.sale_price,
         'sale_price_card': r.sale_price_card or 0,
-        'card_extra': r.card_extra or 0,
+        'card_price': r.card_price or 0,
         'sale_price_event': r.sale_price_event or 0,
         'sale_price_cold': r.sale_price_cold or 0,
         'sale_price_cold_card': r.sale_price_cold_card or 0,

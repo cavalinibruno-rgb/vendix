@@ -21,14 +21,14 @@
             <label class="border rounded p-2 d-flex gap-2" style="cursor:pointer">
               <input class="form-check-input mt-1" type="radio" name="acrescimo_tipo" value="fixo" {% if _tipo != 'percent' %}checked{% endif %} onchange="tipoAcr()">
               <span><strong>Valor fixo (R$)</strong><br>
-                <span class="small text-muted">Ex.: R$ 1,00 a mais <strong>uma vez por venda</strong>. Packs e produtos caros podem ter um acréscimo próprio no cadastro do produto, cobrado por unidade.</span></span>
+                <span class="small text-muted">Ex.: R$ 1,00 a mais <strong>uma vez por venda</strong>. Produtos com <strong>Preço Cartão</strong> preenchido no cadastro (ex.: packs) usam esse preço; os demais pagam este acréscimo.</span></span>
             </label>
             <label class="border rounded p-2 d-flex gap-2" style="cursor:pointer">
               <input class="form-check-input mt-1" type="radio" name="acrescimo_tipo" value="percent" {% if _tipo == 'percent' %}checked{% endif %} onchange="tipoAcr()">
               <span><strong>Porcentagem (%)</strong><br>
                 <span class="small text-muted">Coloque a taxa da sua maquininha (ex.: 3,5%). O acréscimo acompanha o valor da venda: produto barato paga pouco, produto caro paga mais.
                 Ex.: venda de R$ 10,00 com 3,5% = + R$ 0,35; venda de R$ 100,00 = + R$ 3,50.
-                Calculada sobre o total da venda, incluindo a taxa de entrega. <strong>Vale para todos os produtos</strong>: o acréscimo próprio do cadastro do produto fica desligado.</span></span>
+                Calculada sobre o total da venda, incluindo a taxa de entrega. <strong>Vale para todos os produtos</strong>: os preços de cartão do cadastro dos produtos ficam desligados.</span></span>
             </label>
           </div>
           <div class="row g-2 align-items-end">

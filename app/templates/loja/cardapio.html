@@ -1044,7 +1044,7 @@ function confirmarAddItem() {
     carrinho[idx].qty = _prodSheetQty;
   } else {
     carrinho.push({ id: _prodSheet.id, name: nome, price: preco, qty: _prodSheetQty,
-                    thumb: _prodSheet.thumb || null, gelado: _prodSheetGelado, card_extra: _prodSheet.card_extra || 0,
+                    thumb: _prodSheet.thumb || null, gelado: _prodSheetGelado, ..._basesCartao(_prodSheet, _prodSheetGelado, preco),
                     addons: selAddons, obs: obs, sig: sig });
   }
   atualizarCartUI();
@@ -1075,7 +1075,7 @@ function changeQty(idx, delta) {
 }
 
 function atualizarCartUI() {
-  const total = carrinho.reduce((s, i) => s + i.price * i.qty, 0);
+  const total = carrinho.reduce((s, i) => s + _unit(i) * i.qty, 0);
   const qtd   = carrinho.reduce((s, i) => s + i.qty, 0);
   const bar   = document.getElementById('cartBar');
   const btnH  = document.getElementById('btnCartHeader');
@@ -1197,7 +1197,7 @@ function renderCartItens() {
         ? `<img class="ci-thumb" src="${i.thumb}" alt="${_escapeHtml(i.name)}">`
         : `<div class="ci-thumb-ph">🍽️</div>`}
       <div class="ci-name">${_escapeHtml(i.name)}${extras}${obs}</div>
-      <span class="ci-price">R$ ${fmt(i.price * i.qty)}</span>
+      <span class="ci-price">R$ ${fmt(_unit(i) * i.qty)}</span>
       <div class="ci-ctrl">
         <button class="ci-btn" onclick="changeQty(${idx}, -1)">−</button>
         <span class="ci-qty">${i.qty}</span>
@@ -1206,22 +1206,33 @@ function renderCartItens() {
     </div>`; }).join('');
 }
 
+// Preço no cartão (modo fixo): Preço Cartão / Preço Gelado Cartão do produto — app/cartao.py
+function _basesCartao(prod, gelado, precoComAdicionais) {
+  const base = (gelado && prod.price_cold > 0) ? prod.price_cold : prod.price;
+  const card = (gelado && prod.price_cold > 0) ? (prod.price_cold_card || 0) : (prod.card_price || 0);
+  return { base: base, card_base: card, addons_total: precoComAdicionais - base };
+}
+function _cartaoFixo() { return _isCartao() && ACRESCIMO_TIPO !== 'percent'; }
+function _unit(i) {
+  if (_cartaoFixo() && i.card_base > 0) return i.card_base + (i.addons_total || 0);
+  return i.price;
+}
+
 function _isCartao() {
   return pgto === 'entrega_cartao_credito' || pgto === 'entrega_cartao_debito';
 }
 
 function renderCartTotais() {
-  const sub      = carrinho.reduce((s, i) => s + i.price * i.qty, 0);
+  const sub      = carrinho.reduce((s, i) => s + _unit(i) * i.qty, 0);
+  if (cupomAplicado)   // recalcula: o subtotal muda entre dinheiro e cartão
+    cupomAplicado.desconto = Math.round((cupomAplicado.type === 'percent' ? sub * cupomAplicado.amount / 100
+                                         : Math.min(cupomAplicado.amount, sub)) * 100) / 100;
   const desconto = cupomAplicado ? cupomAplicado.desconto : 0;
-  // Produto com acréscimo próprio cobra por unidade; itens sem ele somam o global uma vez
   let acrescimo = 0;
   if (_isCartao() && carrinho.length && ACRESCIMO_TIPO === 'percent') {
     acrescimo = Math.round(Math.max(0, sub - desconto + taxaEntrega) * ACRESCIMO_CARTAO) / 100;
   } else if (_isCartao() && carrinho.length) {
-    let glob = false;
-    carrinho.forEach(i => { const ex = parseFloat(i.card_extra) || 0; if (ex > 0) acrescimo += ex * i.qty; else glob = true; });
-    if (glob) acrescimo += ACRESCIMO_CARTAO;
-    acrescimo = Math.round(acrescimo * 100) / 100;
+    acrescimo = carrinho.some(i => !(i.card_base > 0)) ? ACRESCIMO_CARTAO : 0;
   }
   const total    = sub + taxaEntrega - desconto + acrescimo;
   const el       = document.getElementById('cartTotais');
@@ -1243,7 +1254,7 @@ async function aplicarCupom() {
     const d = await r.json();
     if (d.error) { msg.textContent = d.error; msg.style.color = '#eb5757'; cupomAplicado = null; }
     else {
-      const sub = carrinho.reduce((s, i) => s + i.price * i.qty, 0);
+      const sub = carrinho.reduce((s, i) => s + _unit(i) * i.qty, 0);
       const desconto = d.type === 'percent' ? sub * d.amount / 100 : Math.min(d.amount, sub);
       cupomAplicado = { code, type: d.type, amount: d.amount, desconto };
       msg.textContent = `Cupom aplicado! Desconto de R$ ${fmt(desconto)}`; msg.style.color = '#27ae60';
@@ -1286,6 +1297,7 @@ function setPgto(el) {
   el.classList.add('active');
   pgto = el.dataset.pgto;
   document.getElementById('trocoBox').style.display = pgto === 'entrega_dinheiro' ? '' : 'none';
+  renderCartItens();    // preço de cartão do item muda conforme a forma
   renderCartTotais();
 }
 
@@ -1348,7 +1360,8 @@ function fazerPedido() {
       items: carrinho.map(i => ({
         product_id: i.id,
         name:       i.name,
-        unit_price: i.price,
+        unit_price: _unit(i),
+        gelado:     !!i.gelado,
         quantity:   i.qty,
         addons:     i.addons || [],
         notes:      i.obs || '',

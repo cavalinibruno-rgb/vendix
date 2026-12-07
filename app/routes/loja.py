@@ -125,7 +125,8 @@ def api_produtos(slug):
             'name':       p.name,
             'price':      p.sale_price,
             'price_cold': p.sale_price_cold or 0,
-            'card_extra': p.card_extra or 0,
+            'card_price': p.card_price or 0,
+            'price_cold_card': p.sale_price_cold_card or 0,
             'type_id':    p.type_id,
             'type_name':  p.type.name if p.type else None,
             'brand_id':   p.brand_id,
@@ -332,7 +333,11 @@ def fazer_pedido(slug):
     # Valida itens e calcula subtotal
     subtotal = 0.0
     items_ok = []
-    _card_itens = []   # (acréscimo do produto no cartão, qtd) — app/cartao.py
+    _card_itens = []   # item tem preço de cartão próprio? — app/cartao.py
+    from app.cartao import preco_item
+    _cfg_c = tenant.get_settings()
+    _cartao_fixo = (payment_method in ('entrega_cartao_credito', 'entrega_cartao_debito', 'entrega_cartao')
+                    and _cfg_c.get('acrescimo_tipo', 'fixo') != 'percent')
     for i in items_raw:
         pid  = i.get('product_id')
         qty  = float(i.get('quantity', 1))
@@ -361,13 +366,14 @@ def fazer_pedido(slug):
                 preco = round(float(preco_por_nome[nome] or 0), 2)
                 sel_addons.append({'name': nome, 'price': preco, 'qty': a_qty})
                 addons_extra += preco * a_qty
-        unit = round(prod.sale_price + addons_extra, 2)
+        base, proprio = preco_item(prod, bool(i.get('gelado')), _cartao_fixo, False)
+        unit = round(base + addons_extra, 2)
         line = round(unit * qty, 2)
         subtotal += line
-        _card_itens.append((prod.card_extra or 0, qty))
+        _card_itens.append(proprio)
         entry = {
             'product_id': prod.id,
-            'name':       prod.name,
+            'name':       prod.name + (' Gelado' if i.get('gelado') and (prod.sale_price_cold or 0) > 0 else ''),
             'unit_price': unit,
             'quantity':   qty,
             'total':      line,
@@ -411,8 +417,7 @@ def fazer_pedido(slug):
     acrescimo = 0.0
     if payment_method in ('entrega_cartao_credito', 'entrega_cartao_debito', 'entrega_cartao') and items_ok:
         from app.cartao import calcular_acrescimo
-        _c = tenant.get_settings()
-        acrescimo = calcular_acrescimo(_card_itens, _c.get('acrescimo_cartao', 0), _c.get('acrescimo_tipo', 'fixo'),
+        acrescimo = calcular_acrescimo(_card_itens, _cfg_c.get('acrescimo_cartao', 0), _cfg_c.get('acrescimo_tipo', 'fixo'),
                                        base=subtotal - desconto + taxa_entrega)   # produtos + entrega
     total = round(max(0, subtotal + taxa_entrega - desconto) + acrescimo, 2)
 

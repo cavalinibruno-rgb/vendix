@@ -219,29 +219,36 @@ def confirmar():
         db.session.rollback()
         return jsonify({'error': 'Selecione o funcionário para lançar o vale.'}), 400
 
+    # Cartão? (no combinado, se alguma das formas for cartão)
+    usa_cartao = (payment_method in ('cartao', 'credito', 'debito',
+                                     'cartao_credito', 'cartao_debito',
+                                     'entrega_cartao', 'entrega_cartao_credito', 'entrega_cartao_debito')
+                  or (payment_method == 'combinado' and combinado_tem_cartao))
+    _cfg_c = current_user.tenant.get_settings()
+    tipo_acr = _cfg_c.get('acrescimo_tipo', 'fixo')
+    preco_cartao = usa_cartao and tipo_acr != 'percent'   # preços de cartão do produto só no modo fixo
+    evento_on = bool(getattr(current_user.tenant, 'event_mode', False)) and delivery_mode != 'entrega'
+
     # Valida preço server-side — nunca confia no valor enviado pelo cliente.
-    # Itens sempre no preço dinheiro/gelado/evento; o cartão é acréscimo fixo no total.
+    # Mesma regra da tela do PDV (precoParaPgto) — app/cartao.py
+    from app.cartao import preco_item, calcular_acrescimo
     _prod_cache = {}
+    _proprio = {}
     def _preco_servidor(item):
         pid = item.get('product_id')
-        is_gelado = item.get('gelado', False)
         if pid:
             if pid not in _prod_cache:
                 _prod_cache[pid] = Product.query.filter_by(id=pid, tenant_id=tid()).first()
             p = _prod_cache[pid]
             if p:
-                # Mesma regra da tela do PDV (precoParaPgto): venda de app usa o preço normal;
-                # entrega não usa preço de evento.
-                if source != 'loja':
+                if source != 'loja':          # venda de app: sempre o preço normal
+                    _proprio[id(item)] = False
                     return p.sale_price
-                tenant = current_user.tenant
-                if (tenant and getattr(tenant, 'event_mode', False) and delivery_mode != 'entrega'
-                        and getattr(p, 'sale_price_event', 0)):
-                    return p.sale_price_event
-                if is_gelado and getattr(p, 'sale_price_cold', 0):
-                    return p.sale_price_cold
-                return p.sale_price
+                preco, proprio = preco_item(p, bool(item.get('gelado')), preco_cartao, evento_on)
+                _proprio[id(item)] = proprio
+                return preco
         # Produto sem ID (item avulso): aceita o preço do cliente
+        _proprio[id(item)] = False
         return float(item.get('unit_price', 0))
 
     subtotal = sum(_preco_servidor(i) * float(i['quantity']) for i in items)
@@ -254,22 +261,11 @@ def confirmar():
     else:
         discount = 0.0
 
-    # Acréscimo fixo do cartão (uma vez por pedido) — valor definido nas Configurações
-    usa_cartao = (payment_method in ('cartao', 'credito', 'debito',
-                                     'cartao_credito', 'cartao_debito',
-                                     'entrega_cartao', 'entrega_cartao_credito', 'entrega_cartao_debito')
-                  or (payment_method == 'combinado' and combinado_tem_cartao))
     acrescimo_cartao = 0.0
     if usa_cartao and items:
-        from app.cartao import calcular_acrescimo
-        def _extra(i):
-            pid = i.get('product_id')
-            p = _prod_cache.get(pid) if pid else None
-            return (getattr(p, 'card_extra', 0) or 0) if p else 0
-        _c = current_user.tenant.get_settings()
         acrescimo_cartao = calcular_acrescimo(
-            [(_extra(i), i.get('quantity', 0)) for i in items],
-            _c.get('acrescimo_cartao', 0), _c.get('acrescimo_tipo', 'fixo'),
+            [_proprio.get(id(i), False) for i in items],
+            _cfg_c.get('acrescimo_cartao', 0), tipo_acr,
             base=subtotal - discount + (delivery_fee if delivery_mode == 'entrega' else 0))   # produtos + entrega
 
     total = subtotal - discount + (delivery_fee if delivery_mode == 'entrega' else 0) + acrescimo_cartao

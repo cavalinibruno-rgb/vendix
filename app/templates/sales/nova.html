@@ -1169,7 +1169,6 @@ function confirmarAddProd() {
       sale_price_original: preco,
       sale_price_cold: prodModalAtual.sale_price_cold || 0,
       sale_price_cold_card: prodModalAtual.sale_price_cold_card || 0,
-      card_extra: prodModalAtual.card_extra || 0,
       gelado: false,
       quantity: qtd,
       total: preco * qtd,
@@ -1697,19 +1696,25 @@ function selecionarFuncionario(id, nome, btn) {
 }
 
 
-function precoParaPgto(prod, gelado) {
-  // Itens sempre no preço dinheiro/gelado/evento. O cartão é acréscimo fixo no total.
-  if (origem !== 'loja') return prod.sale_price;
+// Mesma regra do servidor (app/cartao.py): no cartão (modo fixo) usa o Preço Cartão /
+// Preço Gelado Cartão do produto; sem ele, preço normal + acréscimo padrão uma vez na venda.
+function _cartaoFixo() { return isCartao() && ACRESCIMO_TIPO !== 'percent'; }
+function _precoInfo(prod, gelado) {
+  if (origem !== 'loja') return [prod.sale_price, false];
   const isEntregaLoja = modo === 'entrega';
   if (EVENT_MODE && !isEntregaLoja && prod.sale_price_event && prod.sale_price_event > 0)
-    return prod.sale_price_event;
-  if (gelado && prod.sale_price_cold > 0) return prod.sale_price_cold;
-  return prod.sale_price;
+    return [prod.sale_price_event, false];
+  const cartao = _cartaoFixo();
+  if (gelado && prod.sale_price_cold > 0) {
+    if (cartao && prod.sale_price_cold_card > 0) return [prod.sale_price_cold_card, true];
+    return [prod.sale_price_cold, false];
+  }
+  if (cartao && prod.card_price > 0) return [prod.card_price, true];
+  return [prod.sale_price, false];
 }
+function precoParaPgto(prod, gelado) { return _precoInfo(prod, gelado)[0]; }
 
-// Acréscimo fixo do cartão aplicado ao total (uma vez), se a forma atual for cartão
-// Produto com acréscimo próprio cobra por unidade; se houver item sem acréscimo próprio,
-// soma o acréscimo global uma vez (mesma regra do servidor, app/cartao.py)
+// Acréscimo do cartão no total (mesma regra do servidor, app/cartao.py)
 function acrescimoAtual() {
   if (!carrinho.length || !isCartao()) return 0;
   if (ACRESCIMO_TIPO === 'percent') {
@@ -1718,13 +1723,12 @@ function acrescimoAtual() {
     const base = Math.max(0, sub - getDesconto(sub) + taxa);   // produtos + taxa de entrega
     return Math.round(base * ACRESCIMO_CARTAO) / 100;
   }
-  let total = 0, global = false;
-  carrinho.forEach(i => {
-    const ex = parseFloat(i.card_extra) || 0;
-    if (ex > 0) total += ex * (parseFloat(i.quantity) || 0); else global = true;
+  // Fixo: acréscimo padrão uma vez se algum item não tem preço de cartão próprio
+  const algumSemPreco = carrinho.some(i => {
+    const prod = produtosCache[String(i.product_id)];
+    return !(prod && _precoInfo(prod, i.gelado)[1]);
   });
-  if (global) total += ACRESCIMO_CARTAO;
-  return Math.round(total * 100) / 100;
+  return algumSemPreco ? ACRESCIMO_CARTAO : 0;
 }
 
 function setPgto(card) {
