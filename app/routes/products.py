@@ -235,6 +235,16 @@ def _criar_packs(parent, packs_data):
         nomes.append(nome)
     return nomes
 
+
+def _categoria_composta(type_id):
+    """Combo/Promoção pela categoria (mesma regra do formulário). Evita que um produto
+    comum (ex.: Gelo) vire combo se a categoria foi trocada depois de adicionar itens."""
+    from app.models.product import ProductType
+    t = db.session.get(ProductType, int(type_id)) if str(type_id or '').isdigit() else None
+    n = (t.name or '').lower() if t else ''
+    return 'combo' in n, ('combo' in n or 'promo' in n)
+
+
 @products_bp.route('/')
 @login_required
 def index():
@@ -353,6 +363,9 @@ def novo():
             grupos = limpar_grupos(json.loads(request.form.get('combo_grupos', '[]') or '[]'))
         except Exception:
             grupos = []
+        _eh_combo, _composta = _categoria_composta(type_id)
+        if not _composta: combo_components = []
+        if not _eh_combo: grupos = []
         is_combo = len(combo_components) > 0 or bool(grupos)
         if is_combo:
             stock = 0
@@ -477,6 +490,9 @@ def editar(product_id):
             grupos = limpar_grupos(json.loads(request.form.get('combo_grupos', '[]') or '[]'))
         except Exception:
             grupos = []
+        _eh_combo, _composta = _categoria_composta(product.type_id)
+        if not _composta: combo_components = []
+        if not _eh_combo: grupos = []
         product.combo_grupos = json.dumps(grupos, ensure_ascii=False) if grupos else None
         ComboItem.query.filter_by(combo_id=product.id).delete()
         for comp in combo_components:

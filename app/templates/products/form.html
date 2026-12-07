@@ -975,6 +975,7 @@ function renderGrupos() {
 }
 renderGrupos();
 document.querySelector('form').addEventListener('submit', e => {
+  if (!isComposto()) comboInput.value = '[]';   // trocou de Combo p/ outra categoria: não leva itens
   if (!isCombo()) { gruposInput.value = '[]'; return; }
   const ruim = combosGrupos.find(g => !g.nome.trim() || !g.opcoes.length);
   if (ruim) { e.preventDefault(); alert('Cada grupo de escolha precisa de um nome e de pelo menos uma opção.'); }
