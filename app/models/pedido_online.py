@@ -42,6 +42,12 @@ class PedidoOnline(db.Model):
     sale   = db.relationship('Sale',   foreign_keys=[sale_id])
 
     @property
+    def numero_exib(self):
+        """Número que o cliente vê: o mesmo da tela de Pedidos/Entregas da loja
+        (nº da venda depois de aceito; antes disso, o nº do pedido)."""
+        return self.sale.sale_number if self.sale and self.sale.sale_number else self.id
+
+    @property
     def items(self):
         try:
             return _json.loads(self.items_json or '[]')

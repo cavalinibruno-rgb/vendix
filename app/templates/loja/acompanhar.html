@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#1a1a2e">
-<title>Pedido #{{ pedido.id }} – {{ tenant.store_name }}</title>
+<title>Pedido #{{ pedido.numero_exib }} – {{ tenant.store_name }}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:system-ui,-apple-system,sans-serif;background:#f0f0f5;min-height:100vh;}
@@ -76,7 +76,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f0f0f5;min-heigh
 <div class="card">
   <div class="pedido-num">
     <div class="pedido-num-label">Pedido Nº</div>
-    <div class="pedido-num-val">#{{ pedido.id }}</div>
+    <div class="pedido-num-val" id="pedidoNumVal">#{{ pedido.numero_exib }}</div>
   </div>
 
   <!-- Banner de status (atualizado via JS) -->
@@ -246,11 +246,12 @@ if (typeof Notification !== 'undefined' && Notification.permission === 'default'
 }
 
 // Polling a cada 8 segundos
+function _numPedido(d) { if (d && d.numero) { const el = document.getElementById('pedidoNumVal'); if (el) el.textContent = '#' + d.numero; } }
 function poll() {
   fetch(`/loja/${SLUG}/pedido/${PEDIDO_ID}/status`, {cache: 'no-store'})
     .then(r => r.json())
     .then(d => {
-      applyStatus(d);
+      _numPedido(d); applyStatus(d);
     })
     .catch(e => { document.getElementById('dbg').textContent = 'Erro poll: ' + e; });
 }

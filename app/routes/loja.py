@@ -510,7 +510,10 @@ def rastrear(slug):
     if busca:
         dig = ''.join(c for c in busca if c.isdigit())
         if busca.isdigit() and len(dig) <= 7:          # número do pedido
-            p = base.filter(PedidoOnline.id == int(busca)).first()
+            n = int(busca)
+            p = (base.outerjoin(Sale, PedidoOnline.sale_id == Sale.id)
+                     .filter((Sale.sale_number == n) | ((PedidoOnline.id == n) & (Sale.id.is_(None))))
+                     .first())
             pedidos = [p] if p else []
         if not pedidos and len(dig) >= 8:              # telefone (últimos 8 dígitos)
             # compara só os dígitos (o telefone pode ter sido gravado com ou sem máscara)
@@ -539,7 +542,7 @@ def rastrear(slug):
         else:
             st = 'Aguardando a loja'
         lista.append({'url': url_for('loja.acompanhar', slug=slug, token=p.token or str(p.id)),
-                      'numero': p.id, 'hora': p.created_at.strftime('%H:%M') if p.created_at else '',
+                      'numero': p.numero_exib, 'hora': p.created_at.strftime('%H:%M') if p.created_at else '',
                       'total': p.total or 0, 'status': st})
     return render_template('loja/rastrear.html',
         tenant=tenant, pedido=None, entregue=False, busca=busca, erro=erro, lista=lista)
@@ -589,6 +592,7 @@ def pedido_status(slug, token):
         'dispatched_at': dispatched_at,
         'delivered_at':  delivered_at,
         'reject_reason': pedido.reject_reason,
+        'numero':        pedido.numero_exib,
     })
     resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate'
     resp.headers['Pragma'] = 'no-cache'
