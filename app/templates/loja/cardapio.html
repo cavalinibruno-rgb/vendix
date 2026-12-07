@@ -889,7 +889,7 @@ function _renderGruposSheet(prod) {
   row.innerHTML = gs.map((g, gi) => {
     const n = _somaG(gi), falta = g.obrigatorio && n < g.qtd;
     return `<div class="compl-head">
-        <div class="compl-title">${_escapeHtml(g.nome)}</div>
+        <div class="compl-title" style="color:#ff8a00;font-weight:800;">${_escapeHtml(g.nome)}</div>
         <div class="compl-sub" style="${falta ? 'color:#e67e22;font-weight:700;' : ''}">${g.obrigatorio ? 'Obrigatório' : 'Opcional'} · escolha ${g.qtd} (${n}/${g.qtd})</div>
       </div>` + g.opcoes.map(o => {
         const q = (_escSel[gi] || {})[o.product_id] || 0, sem = o.disp <= 0;

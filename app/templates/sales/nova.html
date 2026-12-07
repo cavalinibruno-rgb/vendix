@@ -1177,7 +1177,7 @@ function renderGruposModal() {
     const n = _somaGrupo(gi), ok = n === g.qtd || (!g.obrigatorio && n <= g.qtd);
     return `<div class="mb-2 p-2 rounded" style="border:1px solid ${ok ? 'rgba(61,220,151,.45)' : 'rgba(255,181,71,.55)'};">
       <div class="d-flex justify-content-between small fw-semibold mb-1">
-        <span>${g.nome}${g.obrigatorio ? ' <span class="text-warning">*</span>' : ''}</span>
+        <span style="color:#ffb340;font-weight:700;">${g.nome}${g.obrigatorio ? ' <span class="text-warning">*</span>' : ''}</span>
         <span class="${ok ? 'text-success' : 'text-warning'}">${n}/${g.qtd}</span></div>
       ${g.opcoes.map(o => {
         const q = (escSel[gi] || {})[o.product_id] || 0, sem = origem !== 'app' && o.disp <= 0;
