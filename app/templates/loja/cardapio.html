@@ -898,7 +898,7 @@ function _renderGruposSheet(prod) {
           : q > 0 ? `<button class="addon-qbtn" type="button" style="background:#22c55e;border-color:#22c55e;color:#fff;font-weight:800;" onclick="escQty(${gi},${o.product_id},1)">✓</button>`
           : `<button class="addon-add" type="button" onclick="escQty(${gi},${o.product_id},1)">+</button>`;
         return `<div class="addon-item" style="${sem && !q ? 'opacity:.5;' : ''}">
-          <span class="addon-item-name">${(o.qtd || 1) > 1 ? '<b>' + o.qtd + 'x</b> ' : ''}${_escapeHtml(o.nome)}</span>
+          <span class="addon-item-name"><b>${o.qtd || 1}x</b> ${_escapeHtml(o.nome)}</span>
           ${o.extra > 0 ? `<span class="addon-item-price">+ R$ ${fmt(o.extra)}</span>` : ''}
           <div class="addon-ctrl ${q > 0 ? 'has' : ''}">${ctrl}</div></div>`; }).join('');
   }).join('');
@@ -1096,7 +1096,7 @@ function confirmarAddItem() {
     const o = gs[e.grupo].opcoes.find(x => x.product_id === e.product_id);
     if (e.qty * _prodSheetQty > o.disp) { alert(`Não temos "${o.nome}" suficiente para ${_prodSheetQty} combo(s).`); return; }
   }
-  const descEsc = escolhas.map(e => (e.qty > 1 ? e.qty + 'x ' : '') + e.nome).join(', ');
+  const descEsc = escolhas.map(e => e.qty + 'x ' + e.nome).join(', ');
   const preco = _precoAtualSheet();
   const nome  = (_prodSheetGelado ? _prodSheet.name + ' Gelado' : _prodSheet.name) + (descEsc ? ` (${descEsc})` : '');
   const addonsProd = _prodSheet.addons || [];

@@ -115,7 +115,7 @@ def validar_escolhas(prod, escolhas_raw, tenant_id):
 
 def descricao(escolhas):
     """Texto curto para cupom/carrinho: 'Gelo de Coco, 2x RedBull Tropical'."""
-    return ', '.join((f'{int(e["qty"])}x ' if e.get('qty', 1) > 1 else '') + e['nome'] for e in escolhas)
+    return ', '.join(f'{int(e.get("qty") or 1)}x ' + e['nome'] for e in escolhas)
 
 
 def nome_com_escolhas(nome, escolhas):

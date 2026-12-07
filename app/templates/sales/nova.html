@@ -1185,7 +1185,7 @@ function renderGruposModal() {
       ${g.opcoes.map(o => {
         const q = (escSel[gi] || {})[o.product_id] || 0, sem = origem !== 'app' && o.disp < (o.qtd || 1);
         return `<div class="d-flex align-items-center gap-2 py-1 ${sem ? 'opacity-50' : ''}">
-          <span class="flex-grow-1 small">${(o.qtd || 1) > 1 ? '<b>' + o.qtd + 'x</b> ' : ''}${o.nome}${o.extra > 0 ? ` <span class="text-warning">+ R$ ${fmtNum(o.extra)}</span>` : ''}${sem ? ' <span class="text-danger">(sem estoque)</span>' : ''}</span>
+          <span class="flex-grow-1 small"><b>${o.qtd || 1}x</b> ${o.nome}${o.extra > 0 ? ` <span class="text-warning">+ R$ ${fmtNum(o.extra)}</span>` : ''}${sem ? ' <span class="text-danger">(sem estoque)</span>' : ''}</span>
           <button type="button" class="btn btn-sm ${q ? 'btn-success' : 'btn-outline-warning'} px-2 py-0" onclick="escAdj(${gi}, ${o.product_id}, 1)" ${sem && !q ? 'disabled' : ''}>${q ? '✓ Escolhido' : 'Escolher'}</button>
         </div>`; }).join('')}
     </div>`; }).join('');
@@ -1216,7 +1216,7 @@ function confirmarAddProd() {
       if (origem !== 'app' && e.qty * qtd > o.disp) { aviso(`"${o.nome}": estoque insuficiente para ${qtd} combo(s).`); return; }
     }
     extra = _extraEsc();
-    desc = escolhas.map(e => (e.qty > 1 ? e.qty + 'x ' : '') + e.nome).join(', ');
+    desc = escolhas.map(e => e.qty + 'x ' + e.nome).join(', ');
   }
   const sig = escolhas.map(e => e.grupo + ':' + e.product_id + 'x' + e.qty).join('|');
   const existente = carrinho.find(i => i.product_id === prodModalAtual.id && (i.sig || '') === sig);
