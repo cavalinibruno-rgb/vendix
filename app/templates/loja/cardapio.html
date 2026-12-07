@@ -769,10 +769,15 @@ function _escapeHtml(s) {
 
 // Lista de itens do combo (ex.: "1x Jack Daniel's / 5x Red Bull") abaixo do nome
 function _compsHtml(p) {
-  if (!p.components || !p.components.length) return '';
-  return `<div class="pc-comps">` +
-    p.components.map(c => `<b>${c.quantity}x</b> ${_escapeHtml(c.name)}`).join('<br>') +
-    `</div>`;
+  const fixos = (p.components || []).map(c => `<b>${c.quantity}x</b> ${_escapeHtml(c.name)}`);
+  // Grupos de escolha: "Escolha seu Gelo" (2) -> "2x Gelo à sua escolha"
+  const grupos = (p.grupos || []).map(g => {
+    const nome = String(g.nome || '').replace(/^\s*escolha\s+(o\s+|a\s+)?(seu|sua|seus|suas|o|a|os|as)?\s*/i, '') || g.nome;
+    return `<b>${g.qtd}x</b> ${_escapeHtml(nome)} <i style="opacity:.75">à sua escolha</i>`;
+  });
+  const linhas = fixos.concat(grupos);
+  if (!linhas.length) return '';
+  return `<div class="pc-comps">` + linhas.join('<br>') + `</div>`;
 }
 
 function renderGrid(lista) {
