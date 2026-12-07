@@ -323,10 +323,8 @@ def confirmar():
     db.session.flush()
 
     # Sequencial por tenant
-    last = db.session.query(db.func.max(Sale.sale_number)).filter(
-        Sale.tenant_id == tid(), Sale.id != sale.id
-    ).scalar() or 0
-    sale.sale_number = last + 1
+    from app.numeracao import proximo_numero
+    sale.sale_number = proximo_numero(tid(), sale.id)
 
     for i in items:
         qty = float(i['quantity'])

@@ -448,6 +448,7 @@ def fazer_pedido(slug):
         items_json     = json.dumps(items_ok),
         subtotal       = subtotal,
         total          = total,
+        numero_loja    = __import__('app.numeracao', fromlist=['x']).proximo_numero(tenant.id),
         acrescimo      = acrescimo,
         notes          = notes,
         status         = 'pending',
@@ -512,7 +513,9 @@ def rastrear(slug):
         if busca.isdigit() and len(dig) <= 7:          # número do pedido
             n = int(busca)
             p = (base.outerjoin(Sale, PedidoOnline.sale_id == Sale.id)
-                     .filter((Sale.sale_number == n) | ((PedidoOnline.id == n) & (Sale.id.is_(None))))
+                     .filter((PedidoOnline.numero_loja == n) |
+                             ((PedidoOnline.numero_loja.is_(None)) & (Sale.sale_number == n)) |
+                             ((PedidoOnline.numero_loja.is_(None)) & (PedidoOnline.id == n) & (Sale.id.is_(None))))
                      .first())
             pedidos = [p] if p else []
         if not pedidos and len(dig) >= 8:              # telefone (últimos 8 dígitos)

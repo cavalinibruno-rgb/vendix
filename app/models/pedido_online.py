@@ -11,6 +11,7 @@ class PedidoOnline(db.Model):
     token          = db.Column(db.String(48), unique=True, nullable=True)
     tenant_id      = db.Column(db.Integer, db.ForeignKey('tenants.id'), nullable=False)
     sale_id        = db.Column(db.Integer, db.ForeignKey('sales.id'), nullable=True)
+    numero_loja    = db.Column(db.Integer, nullable=True)   # nº do pedido = nº da venda (por loja)
     # Cliente (sem cadastro)
     cliente_nome   = db.Column(db.String(128), nullable=False)
     cliente_tel    = db.Column(db.String(32))
@@ -45,6 +46,8 @@ class PedidoOnline(db.Model):
     def numero_exib(self):
         """Número que o cliente vê: o mesmo da tela de Pedidos/Entregas da loja
         (nº da venda depois de aceito; antes disso, o nº do pedido)."""
+        if self.numero_loja:
+            return self.numero_loja
         return self.sale.sale_number if self.sale and self.sale.sale_number else self.id
 
     @property

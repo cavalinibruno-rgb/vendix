@@ -19,7 +19,7 @@
   <div class="card-body">
     <div class="d-flex justify-content-between align-items-start mb-3">
       <div>
-        <span class="badge bg-warning text-dark me-2" style="font-size:.85rem;">#{{ p.sale.sale_number if p.sale and p.sale.sale_number else p.id }}</span>
+        <span class="badge bg-warning text-dark me-2" style="font-size:.85rem;">#{{ p.numero_exib }}</span>
         <strong>{{ p.cliente_nome }}</strong>
         {% if p.cliente_tel %}
         <span class="text-muted small ms-2">{{ p.cliente_tel }}</span>
@@ -114,7 +114,7 @@
         } %}
         {% set cfg = status_cfg.get(p.status, ('bg-secondary', p.status)) %}
         <tr>
-          <td class="ps-4 text-muted small">#{{ p.sale.sale_number if p.sale and p.sale.sale_number else p.id }}</td>
+          <td class="ps-4 text-muted small">#{{ p.numero_exib }}</td>
           <td><strong>{{ p.cliente_nome }}</strong>
             {% if p.cliente_tel %}<span class="text-muted small ms-1">{{ p.cliente_tel }}</span>{% endif %}
           </td>
@@ -167,7 +167,7 @@ function aceitar(id) {
         if (card) {
           card.style.opacity = '.5';
           card.innerHTML = `<div class="card-body text-success fw-semibold">
-            <i class="bi bi-check-circle me-1"></i>Pedido #${id} aceito! Vai para Entregas.
+            <i class="bi bi-check-circle me-1"></i>Pedido aceito! Vai para Entregas.
           </div>`;
           setTimeout(() => card.remove(), 2500);
         }
@@ -203,7 +203,7 @@ document.getElementById('btnConfRecusar').addEventListener('click', function() {
       if (card) {
         card.style.opacity = '.5';
         card.innerHTML = `<div class="card-body text-danger fw-semibold">
-          <i class="bi bi-x-circle me-1"></i>Pedido #${recusandoId} recusado.
+          <i class="bi bi-x-circle me-1"></i>Pedido recusado.
         </div>`;
         setTimeout(() => card.remove(), 2500);
       }
