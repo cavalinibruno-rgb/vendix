@@ -874,7 +874,8 @@ function _precoAtualSheet() {
 }
 
 // ── Combo com grupos de escolha ──
-let _escSel = {};   // {grupo: {product_id: qtd}}
+let _escSel = {};   // {grupo: {product_id: 1}}
+let _escOrd = {};   // {grupo: [product_id na ordem em que foi marcado]}
 function _somaG(gi) { return Object.values(_escSel[gi] || {}).reduce((a, b) => a + b, 0); }
 function _extraEscolhas() {
   let t = 0;
@@ -894,7 +895,7 @@ function _renderGruposSheet(prod) {
       </div>` + g.opcoes.map(o => {
         const q = (_escSel[gi] || {})[o.product_id] || 0, sem = o.disp < (o.qtd || 1);
         const ctrl = sem && !q ? '<span style="color:#c0392b;font-size:.8rem;font-weight:700;">Esgotado</span>'
-          : q > 0 ? `<button class="addon-qbtn" type="button" onclick="escQty(${gi},${o.product_id},1)">✓</button>`
+          : q > 0 ? `<button class="addon-qbtn" type="button" style="background:#22c55e;border-color:#22c55e;color:#fff;font-weight:800;" onclick="escQty(${gi},${o.product_id},1)">✓</button>`
           : `<button class="addon-add" type="button" onclick="escQty(${gi},${o.product_id},1)">+</button>`;
         return `<div class="addon-item" style="${sem && !q ? 'opacity:.5;' : ''}">
           <span class="addon-item-name">${(o.qtd || 1) > 1 ? '<b>' + o.qtd + 'x</b> ' : ''}${_escapeHtml(o.nome)}</span>
@@ -908,12 +909,14 @@ function escQty(gi, pid, d) {
   const sel = _escSel[gi] = _escSel[gi] || {};
   if (d > 0 && sel[pid]) d = -1;                 // tocar de novo desmarca
   const novo = d > 0 ? 1 : 0;
-  if (d > 0 && _somaG(gi) >= g.qtd) {
-    if (g.qtd === 1) { _escSel[gi] = {}; _escSel[gi][pid] = 1; _renderGruposSheet(_prodSheet); _atualizarSheetQty(); return; }
-    alert(`${g.nome}: escolha no máximo ${g.qtd} opção(ões). Desmarque uma para trocar.`); return;
-  }
   if (d > 0 && (op.qtd || 1) > op.disp) { alert(`Não temos mais "${op.nome}" disponível.`); return; }
+  if (d > 0 && _somaG(gi) >= g.qtd) {
+    // grupo cheio: a escolha mais antiga sai e entra a nova
+    const ord = (_escOrd[gi] || []).filter(x => sel[x]);
+    if (ord.length) delete sel[ord[0]];
+  }
   sel[pid] = novo; if (!novo) delete sel[pid];
+  _escOrd[gi] = (_escOrd[gi] || []).filter(x => x !== pid && sel[x]); if (novo) _escOrd[gi].push(pid);
   _renderGruposSheet(_prodSheet);
   _atualizarSheetQty();
 }
@@ -986,7 +989,7 @@ function addItem(id) {
   _prodSheet = prod;
   _prodSheetGelado = false;
   _prodSheetAddons = {};
-  _escSel = {};
+  _escSel = {}; _escOrd = {};
   _prodSheetQty = 1;
 
   // Imagem

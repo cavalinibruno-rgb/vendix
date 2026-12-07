@@ -1141,7 +1141,7 @@ function abrirModalProd(p) {
     comboBox.style.display = 'none';
     comboBox.innerHTML = '';
   }
-  escSel = {};
+  escSel = {}; escOrd = {};
   renderGruposModal();
   document.getElementById('modalQtd').value = 1;
   bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAddProd')).show();
@@ -1149,7 +1149,8 @@ function abrirModalProd(p) {
 }
 
 // ── Combo com grupos de escolha ("Escolha seu Gelo") ──
-let escSel = {};   // {grupo: {product_id: qtd}}
+let escSel = {};   // {grupo: {product_id: 1}}
+let escOrd = {};   // {grupo: [product_id na ordem em que foi marcado]}
 function _somaGrupo(gi) { return Object.values(escSel[gi] || {}).reduce((a, b) => a + b, 0); }
 function _extraEsc() {
   const p = prodModalAtual; let t = 0;
@@ -1161,12 +1162,14 @@ function escAdj(gi, pid, d) {
   const sel = escSel[gi] = escSel[gi] || {};
   if (d > 0 && sel[pid]) d = -1;                 // clicar de novo desmarca
   const novo = d > 0 ? 1 : 0;
-  if (d > 0 && _somaGrupo(gi) >= g.qtd) {
-    if (g.qtd === 1) { escSel[gi] = {}; escSel[gi][pid] = 1; renderGruposModal(); return; }  // troca a escolha
-    aviso(`"${g.nome}": escolha no máximo ${g.qtd} opção(ões). Desmarque uma para trocar.`); return;
-  }
   if (d > 0 && origem !== 'app' && (op.qtd || 1) > op.disp) { aviso(`"${op.nome}" está sem estoque suficiente.`); return; }
+  if (d > 0 && _somaGrupo(gi) >= g.qtd) {
+    // grupo cheio: a escolha mais antiga sai e entra a nova
+    const ord = (escOrd[gi] || []).filter(x => sel[x]);
+    if (ord.length) delete sel[ord[0]];
+  }
   sel[pid] = novo; if (!novo) delete sel[pid];
+  escOrd[gi] = (escOrd[gi] || []).filter(x => x !== pid && sel[x]); if (novo) escOrd[gi].push(pid);
   renderGruposModal();
 }
 function renderGruposModal() {
