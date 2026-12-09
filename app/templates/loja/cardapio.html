@@ -772,8 +772,8 @@ function _compsHtml(p) {
   const fixos = (p.components || []).map(c => `<b>${c.quantity}x</b> ${_escapeHtml(c.name)}`);
   // Grupos de escolha: "Escolha seu Gelo" (2) -> "2x Gelo à sua escolha"
   const grupos = (p.grupos || []).map(g => {
-    const nome = String(g.nome || '').replace(/^\s*escolha\s+(o\s+|a\s+)?(seu|sua|seus|suas|o|a|os|as)?\s*/i, '') || g.nome;
-    return `${_escapeHtml(nome)} <i style="opacity:.75">à sua escolha</i>`;
+    // mostra o nome do grupo como o lojista cadastrou (ex.: "Escolha até 5 gelos")
+    return `<i style="opacity:.85">${_escapeHtml(g.nome || '')}</i>`;
   });
   const linhas = fixos.concat(grupos);
   if (!linhas.length) return '';
