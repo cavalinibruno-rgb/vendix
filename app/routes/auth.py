@@ -153,8 +153,9 @@ def verificar_2fa():
             next_url = session.pop('master_next', '') or ''
             session.pop('master_pending_id', None)
             session.pop('master_remember', None)
+            session.pop('master_loja', None)
             login_user(user, remember=remember)
-            return redirect(next_url or url_for('master.dashboard'))
+            return redirect(next_url or url_for('master.escolher'))
         flash('Código inválido ou expirado.', 'danger')
 
     return render_template('auth/verificar_2fa.html')
@@ -178,6 +179,7 @@ def reenviar_2fa():
 @auth_bp.route('/logout')
 @login_required
 def logout():
+    session.pop('master_loja', None)
     logout_user()
     return redirect(url_for('auth.login'))
 
@@ -231,7 +233,7 @@ def session_status():
     from flask import jsonify
     if not current_user.is_authenticated:
         return jsonify({'active': False, 'reason': 'unauthenticated'})
-    if current_user.is_master:
+    if current_user.is_master or getattr(current_user, 'master_visitante', False):
         return jsonify({'active': True})
     tenant = current_user.tenant
     if tenant and tenant.plan == 'trial' and tenant.status == 'active' and not current_user.is_employee:
@@ -239,3 +241,12 @@ def session_status():
     if not tenant or not tenant.is_active:
         return jsonify({'active': False, 'reason': 'expired'})
     return jsonify({'active': True})
+
+
+@auth_bp.route('/master/sair-da-loja')
+@login_required
+def master_sair_loja():
+    """Master volta da loja para a tela de escolha."""
+    if session.pop('master_loja', None) is None:
+        return redirect(url_for('main.index'))
+    return redirect(url_for('master.escolher'))

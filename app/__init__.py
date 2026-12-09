@@ -514,7 +514,7 @@ def create_app():
                            'download.latest_yml', 'download.update_file'}
         if req.endpoint in rotas_liberadas:
             return
-        if not current_user.is_authenticated or current_user.is_master:
+        if not current_user.is_authenticated or current_user.is_master                 or getattr(current_user, 'master_visitante', False):
             return
         tenant = current_user.tenant
         if tenant and not tenant.is_active and getattr(current_user, 'matriz_id', None):
@@ -547,7 +547,7 @@ def create_app():
             return
         if not current_user.is_authenticated:
             return
-        if current_user.is_master or current_user.is_employee:
+        if current_user.is_master or current_user.is_employee                 or getattr(current_user, 'master_visitante', False):
             return
         tenant = current_user.tenant
         if tenant and not tenant.profile_complete:

@@ -42,6 +42,18 @@ def load_user(user_id):
             return EmployeeLoginProxy(emp)
         return None
     user = User.query.get(int(user_id))
+    if user is not None and user.role == 'master':
+        try:
+            from flask import session
+            mid = session.get('master_loja')
+        except Exception:
+            mid = None
+        if mid:
+            from app.models.tenant import Tenant
+            loja = Tenant.query.get(mid)
+            if loja:
+                return MasterLojaProxy(user, loja)
+        return user
     if user is None or user.role != 'admin':
         return user
     try:
@@ -123,3 +135,16 @@ class EmployeeLoginProxy(UserMixin):
 
     def check_password(self, pwd):
         return self._emp.check_password(pwd)
+
+
+class MasterLojaProxy(AdminLojaProxy):
+    """Master dentro de uma loja: age como dono (admin) dela."""
+    _PROPRIOS = AdminLojaProxy._PROPRIOS | {'role', 'master_visitante'}
+
+    def __init__(self, user, loja):
+        object.__setattr__(self, '_user', user)
+        object.__setattr__(self, 'tenant_id', loja.id)
+        object.__setattr__(self, 'tenant', loja)
+        object.__setattr__(self, 'matriz_id', None)
+        object.__setattr__(self, 'role', 'admin')
+        object.__setattr__(self, 'master_visitante', True)

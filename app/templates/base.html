@@ -339,6 +339,12 @@
 </style>
 </head>
 <body{% if current_user.is_authenticated and current_user.tenant and current_user.tenant.visual_novo %} data-visual="novo"{% endif %}>
+{% if current_user.is_authenticated and current_user.master_visitante %}
+<div style="position:sticky;top:0;z-index:2000;background:#f59e0b;color:#111;padding:6px 12px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px">
+  <span><i class="bi bi-shield-lock me-1"></i>Master dentro da loja: {{ current_user.tenant.store_name }}</span>
+  <a href="{{ url_for('auth.master_sair_loja') }}" class="btn btn-sm btn-dark">Trocar loja / Painel master</a>
+</div>
+{% endif %}
 
 {% if current_user.is_authenticated and not current_user.is_master and current_user.tenant and current_user.tenant.visual_novo %}
 {% set ep = request.endpoint or '' %}

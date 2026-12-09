@@ -14,7 +14,7 @@ def require_active_tenant(f):
     from flask import redirect, url_for, flash
     @wraps(f)
     def decorated(*args, **kwargs):
-        if current_user.is_master:
+        if current_user.is_master or getattr(current_user, 'master_visitante', False):
             return f(*args, **kwargs)
         tenant = Tenant.query.get(current_user.tenant_id)
         if not tenant or not tenant.is_active:

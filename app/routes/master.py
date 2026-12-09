@@ -21,10 +21,32 @@ PRECO_ANUAL  = 990.00
 def master_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
+        if getattr(current_user, 'master_visitante', False):
+            return redirect(url_for('auth.master_sair_loja'))
         if not current_user.is_authenticated or not current_user.is_master:
             return redirect(url_for('auth.login'))
         return f(*args, **kwargs)
     return decorated
+
+@master_bp.route('/escolher')
+@login_required
+@master_required
+def escolher():
+    """Após o 2FA: painel master ou entrar em qualquer loja."""
+    lojas = Tenant.query.order_by(Tenant.store_name).all()
+    return render_template('master/escolher.html', lojas=lojas)
+
+
+@master_bp.route('/entrar-loja/<int:tenant_id>', methods=['POST'])
+@login_required
+@master_required
+def entrar_loja(tenant_id):
+    from flask import session
+    loja = Tenant.query.get_or_404(tenant_id)
+    session['master_loja'] = loja.id
+    session.pop('loja_ativa', None)
+    return redirect(url_for('dashboard.index'))
+
 
 @master_bp.route('/')
 @login_required
