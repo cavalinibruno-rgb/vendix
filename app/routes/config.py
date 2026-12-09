@@ -27,7 +27,9 @@ def index():
         flash('Configurações salvas.', 'success')
         return redirect(url_for('config.index'))
 
-    return render_template('config/index.html', cfg=cfg, coupons=coupons, tenant=tenant)
+    from app.horario import horarios, DIAS
+    return render_template('config/index.html', cfg=cfg, coupons=coupons, tenant=tenant,
+                           horarios=horarios(cfg), dias_semana=DIAS)
 
 @config_bp.route('/acrescimo-cartao', methods=['POST'])
 @login_required
@@ -64,14 +66,15 @@ def recibo_largura():
 @config_bp.route('/lanchonete', methods=['POST'])
 @login_required
 def lanchonete_settings():
+    """Tempo de entrega e horário de funcionamento (aparecem no link da loja)."""
+    from app.horario import do_form
     tenant = current_user.tenant
-    if not tenant.is_lanchonete:
-        abort(403)
     cfg = tenant.get_settings()
     cfg['delivery_time'] = request.form.get('delivery_time', '').strip()[:40]
+    cfg['horarios'] = do_form(request.form)
     tenant.save_settings(cfg)
     db.session.commit()
-    flash('Configurações da lanchonete salvas.', 'success')
+    flash('Tempo de entrega e horário de funcionamento salvos.', 'success')
     return redirect(url_for('config.index'))
 
 @config_bp.route('/regime-tributario', methods=['POST'])

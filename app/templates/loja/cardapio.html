@@ -386,22 +386,7 @@ body.moderno .sheet-body{flex:none;overflow:visible;padding-bottom:calc(18px + e
 </head>
 <body class="{{ 'lanchonete' if tenant.is_lanchonete }}{{ ' moderno' if tenant.link_moderno and not tenant.is_lanchonete }}">
 
-{% if not caixa_aberto and not tenant.is_lanchonete %}
-<div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
-            background:#1a1a2e;padding:32px 20px;text-align:center;">
-  {% if tenant.logo_url %}
-  <img src="{{ tenant.logo_url }}" style="height:64px;object-fit:contain;margin-bottom:24px;" alt="{{ tenant.store_name }}">
-  {% elif tenant.logo_data %}
-  <img src="{{ url_for('loja.logo_publica', slug=tenant.slug) }}" style="height:64px;object-fit:contain;margin-bottom:24px;" alt="{{ tenant.store_name }}">
-  {% endif %}
-  <div style="font-size:3rem;margin-bottom:16px;">🔴</div>
-  <div style="font-size:1.3rem;font-weight:800;color:#fff;margin-bottom:8px;">{{ tenant.store_name }}</div>
-  <div style="font-size:1rem;font-weight:700;color:#eb5757;margin-bottom:12px;">Estamos offline no momento</div>
-  <div style="font-size:.88rem;color:#888;max-width:280px;line-height:1.6;">
-    Nosso cardápio estará disponível assim que abrirmos. Volte em breve!
-  </div>
-</div>
-{% else %}
+{% if true %}
 
 <!-- Header -->
 <div class="lh">
@@ -429,13 +414,19 @@ body.moderno .sheet-body{flex:none;overflow:visible;padding-bottom:calc(18px + e
   <div class="loja-card-info">
     <div class="loja-card-nome">{{ tenant.store_name }}</div>
     <div class="loja-card-meta">
-      <span class="loja-status {{ 'aberta' if caixa_aberto else 'fechada' }}">● {{ 'Aberto' if caixa_aberto else 'Fechado' }}</span>
-      {% if delivery_time %}<span class="loja-tempo">🕐 {{ delivery_time }}</span>{% endif %}
+      <span class="loja-status {{ 'aberta' if caixa_aberto else 'fechada' }}" style="{{ '' if caixa_aberto else 'font-weight:800;letter-spacing:.04em;' }}">● {{ 'Aberto' if caixa_aberto else 'FECHADO' }}</span>
+      {% if delivery_time %}<span class="loja-tempo">🛵 Entrega: {{ delivery_time }}</span>{% endif %}
+      {% if horario_semana %}<span class="loja-tempo" style="cursor:pointer;" onclick="document.getElementById('horarioSemana').style.display = document.getElementById('horarioSemana').style.display === 'none' ? '' : 'none'">🕐 Hoje: {{ horario_hoje }} ▾</span>{% endif %}
     </div>
   </div>
 </div>
+{% if horario_semana %}
+<div id="horarioSemana" class="loja-fechada-aviso" style="display:none;">
+  {% for d in horario_semana %}<div style="display:flex;justify-content:space-between;{{ 'font-weight:800;' if d.hoje }}"><span>{{ d.dia }}</span><span>{{ d.texto }}</span></div>{% endfor %}
+</div>
+{% endif %}
 {% if not caixa_aberto %}
-<div class="loja-fechada-aviso">A loja está fechada no momento — você pode ver o cardápio, mas os pedidos abrem quando ela reabrir.</div>
+<div class="loja-fechada-aviso">A loja está <b>FECHADA</b> no momento. Você pode ver o cardápio, mas os pedidos só podem ser feitos quando ela abrir.{% if horario_hoje %} Horário de hoje: <b>{{ horario_hoje }}</b>.{% endif %}</div>
 {% endif %}
 
 <!-- Busca -->
@@ -1378,6 +1369,7 @@ function setPgto(el) {
 }
 
 function fazerPedido() {
+  if (!LOJA_ABERTA) { alert('A loja está fechada no momento. Os pedidos só podem ser feitos quando ela abrir.'); return; }
   const nome = document.getElementById('cliNome').value.trim();
   const tel  = document.getElementById('cliTel').value.trim();
   const end  = document.getElementById('cliEnd').value.trim();

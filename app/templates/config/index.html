@@ -79,29 +79,42 @@
 </div>
 {% endif %}
 
-{% if tenant.is_lanchonete %}
-<!-- ── Lanchonete ── -->
+<!-- ── Link da loja: tempo de entrega e horário ── -->
 <div class="row g-3 mb-3">
   <div class="col-12">
     <div class="card">
-      <div class="card-header py-2"><i class="bi bi-shop me-2 text-warning"></i>Lanchonete</div>
+      <div class="card-header py-2"><i class="bi bi-clock me-2 text-warning"></i>Link da loja: tempo de entrega e horário de funcionamento</div>
       <div class="card-body">
-        <form method="post" action="{{ url_for('config.lanchonete_settings') }}" class="row g-2 align-items-end">
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Tempo de entrega estimado</label>
-            <input type="text" name="delivery_time" class="form-control" maxlength="40"
-                   placeholder="Ex: 30-50 min" value="{{ cfg.get('delivery_time', '') }}">
-            <div class="form-text">Aparece no topo do link do cliente. Deixe em branco para não mostrar.</div>
+        <form method="post" action="{{ url_for('config.lanchonete_settings') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-2 mb-3">
+            <div class="col-md-5">
+              <label class="form-label fw-semibold">Tempo de entrega</label>
+              <input type="text" name="delivery_time" class="form-control" maxlength="40"
+                     placeholder="Ex: 30 a 50 min" value="{{ cfg.get('delivery_time', '') }}">
+              <div class="form-text">Aparece no link, ao lado de Aberto/Fechado. Deixe em branco para não mostrar.</div>
+            </div>
           </div>
-          <div class="col-md-auto">
-            <button type="submit" class="btn btn-warning fw-semibold"><i class="bi bi-floppy me-1"></i>Salvar</button>
+          <label class="form-label fw-semibold mb-1">Horário de funcionamento</label>
+          <div class="form-text mt-0 mb-2">Só para o cliente ver no link. Quem abre e fecha os pedidos continua sendo o caixa: <b>sem caixa aberto, o link mostra FECHADO</b>.</div>
+          {% for k, nome in dias_semana %}{% set h = horarios[k] %}
+          <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+            <div class="form-check form-switch mb-0" style="width:130px;">
+              <input class="form-check-input" type="checkbox" name="h_{{ k }}_aberto" id="h_{{ k }}" {{ 'checked' if h.aberto }}>
+              <label class="form-check-label fw-semibold" for="h_{{ k }}">{{ nome }}</label>
+            </div>
+            <input type="time" name="h_{{ k }}_abre" class="form-control form-control-sm" style="width:120px;" value="{{ h.abre }}">
+            <span class="small text-muted">às</span>
+            <input type="time" name="h_{{ k }}_fecha" class="form-control form-control-sm" style="width:120px;" value="{{ h.fecha }}">
+            <span class="small text-muted">(desligado = fechado no dia)</span>
           </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-warning fw-semibold mt-2"><i class="bi bi-floppy me-1"></i>Salvar</button>
         </form>
       </div>
     </div>
   </div>
 </div>
-{% endif %}
 
 <!-- ── Identidade da Loja ── -->
 <div class="row g-3 mb-3" id="identidade">
