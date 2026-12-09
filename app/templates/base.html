@@ -49,6 +49,9 @@
       --table-border:   #dee2e6;
       --table-stripe:   rgba(0,0,0,.03);
     }
+    /* Modo claro: cabeçalhos com faixa dourada mais contrastados */
+    html:not([data-theme="dark"]) .card-header[style*="201,168,76"] { background:#f6d77e !important; color:#1a1a2e; border-bottom-color:#e0b84a; }
+    html:not([data-theme="dark"]) .card-header[style*="201,168,76"] .text-warning { color:#8a5a00 !important; }
     [data-theme="dark"] {
       --bg-body:        #0f0f14;
       --bg-card:        #1a1a2e;
