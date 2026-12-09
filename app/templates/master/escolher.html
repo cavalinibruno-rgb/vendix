@@ -23,13 +23,13 @@
     {% for l in lojas %}
     <tr class="loja-item" style="cursor:pointer" onclick="this.querySelector('form').submit()"
         data-busca="{{ ((l.store_name or '') ~ ' ' ~ (l.email or '') ~ ' ' ~ (l.phone or '')) | lower }}">
-      <td class="fw-semibold" style="color:var(--bs-body-color)">
+      <td class="fw-semibold" style="color:#f1f5f9 !important">
         <form method="post" action="{{ url_for('master.entrar_loja', tenant_id=l.id) }}" class="d-none">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
         <i class="bi bi-shop me-2 text-warning"></i>{{ l.store_name }}
         {% if l.matriz_id %}<span class="badge bg-secondary ms-1">filial</span>{% endif %}
       </td>
-      <td class="text-muted">{{ l.email or '' }}</td>
+      <td style="color:#cbd5e1 !important">{{ l.email or '' }}</td>
       <td class="text-end"><span class="badge {{ 'bg-success' if l.is_active else 'bg-danger' }}">{{ 'ativa' if l.is_active else 'inativa' }}</span></td>
     </tr>
     {% endfor %}
