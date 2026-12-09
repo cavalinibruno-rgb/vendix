@@ -1,6 +1,16 @@
 {% extends 'base.html' %}
 {% block title %}Configurações — Vendix{% endblock %}
 
+{% block head %}
+<style>
+  /* Configurações: todos os quadros com a mesma faixa dourada no título */
+  .card-header { background: rgba(201,168,76,.12) !important; }
+  html:not([data-theme="dark"]) .card-header { background:#f6d77e !important; color:#1a1a2e; border-bottom-color:#e0b84a; }
+  html:not([data-theme="dark"]) .card-header .text-warning,
+  html:not([data-theme="dark"]) .card-header .bi { color:#8a5a00 !important; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
   <h1><i class="bi bi-gear me-2 text-warning"></i>Configurações</h1>
