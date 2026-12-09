@@ -17,20 +17,24 @@
 <input type="search" id="buscaLoja" class="form-control form-control-lg mb-3" placeholder="Buscar loja por nome, e-mail ou telefone..." autofocus>
 
 <div class="card">
-  <div class="list-group list-group-flush" id="listaLojas">
+  <table class="table table-hover mb-0 align-middle" id="tabLojas">
+    <thead><tr><th>Loja</th><th>E-mail</th><th class="text-end">Situação</th></tr></thead>
+    <tbody>
     {% for l in lojas %}
-    <form method="post" action="{{ url_for('master.entrar_loja', tenant_id=l.id) }}" class="list-group-item p-0 loja-item"
-          data-busca="{{ (l.store_name or '') ~ ' ' ~ (l.email or '') ~ ' ' ~ (l.phone or '') | lower }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn w-100 text-start d-flex justify-content-between align-items-center px-3 py-2">
-        <span><i class="bi bi-shop me-2"></i>{{ l.store_name }}
-          {% if l.matriz_id %}<span class="badge bg-secondary ms-1">filial</span>{% endif %}
-          <small class="text-muted ms-2">{{ l.email or '' }}</small></span>
-        <span class="badge {{ 'bg-success' if l.is_active else 'bg-danger' }}">{{ 'ativa' if l.is_active else 'inativa' }}</span>
-      </button>
-    </form>
+    <tr class="loja-item" style="cursor:pointer" onclick="this.querySelector('form').submit()"
+        data-busca="{{ ((l.store_name or '') ~ ' ' ~ (l.email or '') ~ ' ' ~ (l.phone or '')) | lower }}">
+      <td class="fw-semibold" style="color:var(--bs-body-color)">
+        <form method="post" action="{{ url_for('master.entrar_loja', tenant_id=l.id) }}" class="d-none">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+        <i class="bi bi-shop me-2 text-warning"></i>{{ l.store_name }}
+        {% if l.matriz_id %}<span class="badge bg-secondary ms-1">filial</span>{% endif %}
+      </td>
+      <td class="text-muted">{{ l.email or '' }}</td>
+      <td class="text-end"><span class="badge {{ 'bg-success' if l.is_active else 'bg-danger' }}">{{ 'ativa' if l.is_active else 'inativa' }}</span></td>
+    </tr>
     {% endfor %}
-  </div>
+    </tbody>
+  </table>
   <div id="semLoja" class="p-3 text-muted d-none">Nenhuma loja encontrada.</div>
 </div>
 {% endblock %}
