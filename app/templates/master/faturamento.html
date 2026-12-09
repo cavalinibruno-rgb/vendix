@@ -23,66 +23,59 @@
   </div>
 </div>
 
+<div class="alert alert-secondary small py-2 mb-3">
+  <i class="bi bi-info-circle me-1"></i>
+  Tudo aqui é calculado pelos <b>pagamentos registrados</b> (botão "Registrar Pagamento" ou "Sincronizar MP"), com o valor que de fato entrou.
+  <b>Pagante</b> = loja cujo último pagamento ainda cobre hoje (mensal: até 35 dias; anual: até 370 dias).
+  Loja que nunca pagou conta como <b>em teste</b>, não como pagante.
+</div>
+
 <!-- Cards principais -->
 <div class="row g-3 mb-4">
   <div class="col-md-3">
-    <div class="card p-3 border-0 shadow-sm">
-      <div class="text-muted small fw-semibold mb-1"><i class="bi bi-calendar-check me-1"></i>Este Mês</div>
+    <div class="card p-3 border-0 shadow-sm h-100">
+      <div class="text-muted small fw-semibold mb-1"><i class="bi bi-calendar-check me-1"></i>Recebido este mês</div>
       <div class="fw-bold fs-3 text-warning">R$ {{ '%.2f'|format(fat_mes_atual) }}</div>
-      <div class="text-muted" style="font-size:.75rem">
-        {{ mensais_mes }}× mensal · {{ anuais_mes }}× anual
-      </div>
+      <div class="text-muted" style="font-size:.75rem">Soma dos pagamentos com data neste mês ({{ mensais_mes }} mensal · {{ anuais_mes }} anual)</div>
     </div>
   </div>
   <div class="col-md-3">
-    <div class="card p-3 border-0 shadow-sm">
-      <div class="text-muted small fw-semibold mb-1"><i class="bi bi-arrow-repeat me-1"></i>MRR</div>
+    <div class="card p-3 border-0 shadow-sm h-100">
+      <div class="text-muted small fw-semibold mb-1"><i class="bi bi-arrow-repeat me-1"></i>Receita média por mês (MRR)</div>
       <div class="fw-bold fs-3 text-success">R$ {{ '%.2f'|format(mrr) }}</div>
-      <div class="text-muted" style="font-size:.75rem">Receita mensal recorrente estimada</div>
+      <div class="text-muted" style="font-size:.75rem">Quanto entra por mês em média: mensais + anuais ÷ 12. Por ano (ARR): R$ {{ '%.2f'|format(arr) }}</div>
     </div>
   </div>
   <div class="col-md-3">
-    <div class="card p-3 border-0 shadow-sm">
-      <div class="text-muted small fw-semibold mb-1"><i class="bi bi-shop me-1"></i>Lojas Ativas</div>
+    <div class="card p-3 border-0 shadow-sm h-100">
+      <div class="text-muted small fw-semibold mb-1"><i class="bi bi-shop me-1"></i>Lojas pagantes</div>
       <div class="fw-bold fs-3 text-primary">{{ mensais_ativos|length + anuais_ativos|length }}</div>
-      <div class="text-muted" style="font-size:.75rem">de {{ tenants|length }} cadastradas</div>
+      <div class="text-muted" style="font-size:.75rem">{{ em_teste|length }} em teste grátis · {{ tenants|length }} cadastradas no total</div>
     </div>
   </div>
   <div class="col-md-3">
-    <div class="card p-3 border-0 shadow-sm">
-      <div class="text-muted small fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Inadimplentes</div>
+    <div class="card p-3 border-0 shadow-sm h-100">
+      <div class="text-muted small fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Sem acesso</div>
       <div class="fw-bold fs-3 text-danger">{{ vencidos|length + suspensos|length }}</div>
-      <div class="text-muted" style="font-size:.75rem">{{ vencidos|length }} vencidas · {{ suspensos|length }} suspensas</div>
+      <div class="text-muted" style="font-size:.75rem">{{ vencidos|length }} com prazo vencido · {{ suspensos|length }} suspensas</div>
     </div>
   </div>
 </div>
 
 <!-- Cards por plano -->
 <div class="row g-3 mb-4">
-  <div class="col-md-3">
-    <div class="card p-3 border-start border-4 border-warning shadow-sm">
-      <div class="text-muted small fw-semibold mb-1">Plano Mensal — Ativas</div>
-      <div class="fw-bold fs-4">{{ mensais_ativos|length }}</div>
-      <div class="text-muted" style="font-size:.75rem">R$ {{ '%.2f'|format(preco_mensal) }}/mês · {{ mensais_total|length }} total</div>
+  <div class="col-md-6">
+    <div class="card p-3 border-start border-4 border-warning shadow-sm h-100">
+      <div class="text-muted small fw-semibold mb-1">Pagantes no plano mensal: {{ mensais_ativos|length }}</div>
+      <div class="fw-bold fs-4 text-warning">R$ {{ '%.2f'|format(receita_mensais) }} <span class="fs-6 text-muted fw-normal">por mês</span></div>
+      <div class="small mt-1">{% for t in mensais_ativos %}<span class="badge bg-warning text-dark me-1">{{ t.store_name }} · R$ {{ '%.2f'|format(ult_pgto[t.id].valor|float) }}</span>{% else %}<span class="text-muted">Nenhuma</span>{% endfor %}</div>
     </div>
   </div>
-  <div class="col-md-3">
-    <div class="card p-3 border-start border-4 border-success shadow-sm">
-      <div class="text-muted small fw-semibold mb-1">Plano Anual — Ativas</div>
-      <div class="fw-bold fs-4">{{ anuais_ativos|length }}</div>
-      <div class="text-muted" style="font-size:.75rem">R$ {{ '%.2f'|format(preco_anual) }}/ano · {{ anuais_total|length }} total</div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card p-3 border-start border-4 border-warning shadow-sm">
-      <div class="text-muted small fw-semibold mb-1">Receita Mensais/mês</div>
-      <div class="fw-bold fs-4 text-warning">R$ {{ '%.2f'|format(mensais_ativos|length * preco_mensal) }}</div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card p-3 border-start border-4 border-success shadow-sm">
-      <div class="text-muted small fw-semibold mb-1">Receita Anuais/ano</div>
-      <div class="fw-bold fs-4 text-success">R$ {{ '%.2f'|format(anuais_ativos|length * preco_anual) }}</div>
+  <div class="col-md-6">
+    <div class="card p-3 border-start border-4 border-success shadow-sm h-100">
+      <div class="text-muted small fw-semibold mb-1">Pagantes no plano anual: {{ anuais_ativos|length }}</div>
+      <div class="fw-bold fs-4 text-success">R$ {{ '%.2f'|format(receita_anuais) }} <span class="fs-6 text-muted fw-normal">por ano</span></div>
+      <div class="small mt-1">{% for t in anuais_ativos %}<span class="badge bg-success me-1">{{ t.store_name }} · R$ {{ '%.2f'|format(ult_pgto[t.id].valor|float) }} · até {{ (ult_pgto[t.id].paid_at + timedelta_365).strftime('%d/%m/%Y') }}</span>{% else %}<span class="text-muted">Nenhuma</span>{% endfor %}</div>
     </div>
   </div>
 </div>
@@ -91,18 +84,21 @@
 <div class="row g-3 mb-4">
   <div class="col-md-4">
     <div class="card p-3 shadow-sm h-100">
-      <div class="fw-semibold mb-3"><i class="bi bi-pie-chart me-1 text-warning"></i>Distribuição de Planos</div>
+      <div class="fw-semibold mb-1"><i class="bi bi-pie-chart me-1 text-warning"></i>Situação das lojas</div>
+      <div class="text-muted small mb-3">Como estão hoje todas as lojas cadastradas.</div>
       <canvas id="chartDonut" height="220"></canvas>
-      <div class="d-flex justify-content-center gap-4 mt-3" style="font-size:.8rem">
-        <span><span class="badge" style="background:#f0b429">&nbsp;</span> Mensal ({{ mensais_ativos|length }})</span>
-        <span><span class="badge" style="background:#28a745">&nbsp;</span> Anual ({{ anuais_ativos|length }})</span>
-        <span><span class="badge" style="background:#6c757d">&nbsp;</span> Inativas ({{ vencidos|length + suspensos|length }})</span>
+      <div class="d-flex flex-wrap justify-content-center gap-3 mt-3" style="font-size:.8rem">
+        <span><span class="badge" style="background:#f0b429">&nbsp;</span> Pagam mensal ({{ mensais_ativos|length }})</span>
+        <span><span class="badge" style="background:#28a745">&nbsp;</span> Pagam anual ({{ anuais_ativos|length }})</span>
+        <span><span class="badge" style="background:#0dcaf0">&nbsp;</span> Em teste ({{ em_teste|length }})</span>
+        <span><span class="badge" style="background:#6c757d">&nbsp;</span> Sem acesso ({{ vencidos|length + suspensos|length }})</span>
       </div>
     </div>
   </div>
   <div class="col-md-8">
     <div class="card p-3 shadow-sm h-100">
-      <div class="fw-semibold mb-3"><i class="bi bi-bar-chart me-1 text-warning"></i>Novas Lojas por Mês (últimos 12 meses)</div>
+      <div class="fw-semibold mb-1"><i class="bi bi-bar-chart me-1 text-warning"></i>Lojas novas cadastradas por mês</div>
+      <div class="text-muted small mb-3">Quantas lojas se cadastraram em cada mês (pagantes ou não). Mostra se a divulgação está trazendo gente.</div>
       <canvas id="chartBarras" height="220"></canvas>
     </div>
   </div>
@@ -110,7 +106,8 @@
 
 <!-- Faturamento real por mês -->
 <div class="card p-3 shadow-sm mb-4">
-  <div class="fw-semibold mb-3"><i class="bi bi-cash-stack me-1 text-warning"></i>Faturamento Real por Mês (últimos 12 meses)</div>
+  <div class="fw-semibold mb-1"><i class="bi bi-cash-stack me-1 text-warning"></i>Dinheiro recebido por mês</div>
+  <div class="text-muted small mb-3">Soma dos pagamentos registrados em cada mês. Amarelo = mensalidades; verde = planos anuais (entram inteiros no mês em que foram pagos). Passe o mouse na barra para ver o total.</div>
   <canvas id="chartFat" height="100"></canvas>
 </div>
 
@@ -171,8 +168,8 @@
           <th class="ps-3">Loja</th>
           <th>E-mail</th>
           <th>Plano</th>
-          <th>Valor</th>
-          <th>Status</th>
+          <th>Pagou</th>
+          <th>Situação</th>
           <th class="pe-3">Vencimento</th>
         </tr>
       </thead>
@@ -189,12 +186,13 @@
             {% endif %}
           </td>
           <td class="small">
-            {% if t.plan == 'anual' %}R$ {{ '%.2f'|format(preco_anual) }}/ano
-            {% else %}R$ {{ '%.2f'|format(preco_mensal) }}/mês{% endif %}
+            {% if t.id in ult_pgto %}R$ {{ '%.2f'|format(ult_pgto[t.id].valor|float) }} <span class="text-muted">(último pgto {{ ult_pgto[t.id].paid_at.strftime('%d/%m/%y') }})</span>
+            {% else %}<span class="text-muted">nunca pagou</span>{% endif %}
           </td>
           <td>
             {% if t.status == 'suspended' %}<span class="badge bg-secondary">Suspensa</span>
-            {% elif t.is_active %}<span class="badge bg-success">Ativa</span>
+            {% elif t.id in ids_pag %}<span class="badge bg-success">Pagante</span>
+            {% elif t.is_active %}<span class="badge bg-info text-dark">Em teste</span>
             {% else %}<span class="badge bg-danger">Vencida</span>{% endif %}
           </td>
           <td class="pe-3 small text-muted">{{ t.expires_at.strftime('%d/%m/%Y') if t.expires_at else '—' }}</td>
@@ -294,10 +292,10 @@ const lblColor  = isDark ? '#adb5bd' : '#6c757d';
 new Chart(document.getElementById('chartDonut'), {
   type: 'doughnut',
   data: {
-    labels: ['Mensal', 'Anual', 'Inativas'],
+    labels: ['Pagam mensal', 'Pagam anual', 'Em teste', 'Sem acesso'],
     datasets: [{
-      data: [{{ mensais_ativos|length }}, {{ anuais_ativos|length }}, {{ vencidos|length + suspensos|length }}],
-      backgroundColor: ['#f0b429', '#28a745', '#6c757d'],
+      data: [{{ mensais_ativos|length }}, {{ anuais_ativos|length }}, {{ em_teste|length }}, {{ vencidos|length + suspensos|length }}],
+      backgroundColor: ['#f0b429', '#28a745', '#0dcaf0', '#6c757d'],
       borderWidth: 2,
     }]
   },
@@ -330,14 +328,14 @@ new Chart(document.getElementById('chartFat'), {
     labels: {{ meses_labels | tojson }},
     datasets: [
       {
-        label: 'Mensal (R$ {{ '%.2f'|format(preco_mensal) }})',
+        label: 'Mensalidades',
         data: {{ meses_fat_mensal | tojson }},
         backgroundColor: '#f0b429',
         borderRadius: 4,
         stack: 'fat',
       },
       {
-        label: 'Anual (R$ {{ '%.2f'|format(preco_anual) }})',
+        label: 'Planos anuais',
         data: {{ meses_fat_anual | tojson }},
         backgroundColor: '#28a745',
         borderRadius: 4,

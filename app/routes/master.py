@@ -287,25 +287,35 @@ def faturamento():
     all_tenants = Tenant.query.order_by(Tenant.created_at).all()
     hoje = datetime.now()
 
-    mensais_ativos = [t for t in all_tenants if t.plan == 'mensal' and t.is_active]
-    anuais_ativos  = [t for t in all_tenants if t.plan == 'anual'  and t.is_active]
-    mensais_total  = [t for t in all_tenants if t.plan == 'mensal']
-    anuais_total   = [t for t in all_tenants if t.plan == 'anual']
-    vencidos       = [t for t in all_tenants if t.status == 'active' and not t.is_active]
-    suspensos      = [t for t in all_tenants if t.status == 'suspended']
+    # Pagamentos reais (valor que de fato entrou)
+    todos_pgtos = Pagamento.query.order_by(Pagamento.paid_at.desc()).all()
+    ult_pgto = {}
+    for p in todos_pgtos:                       # já vem do mais recente para o mais antigo
+        ult_pgto.setdefault(p.tenant_id, p)
 
-    mrr = (len(mensais_ativos) * PRECO_MENSAL) + (len(anuais_ativos) * PRECO_ANUAL / 12)
+    def _cobre_hoje(p):
+        """O último pagamento ainda cobre hoje? Mensal: 35 dias (folga); anual: 370 dias."""
+        return p.paid_at + timedelta(days=370 if p.plano == 'anual' else 35) >= hoje
+
+    # Pagantes = lojas com pagamento que ainda cobre o período atual
+    pagantes = [t for t in all_tenants if t.id in ult_pgto and _cobre_hoje(ult_pgto[t.id])]
+    mensais_ativos = [t for t in pagantes if ult_pgto[t.id].plano != 'anual']
+    anuais_ativos  = [t for t in pagantes if ult_pgto[t.id].plano == 'anual']
+    ids_pag = {t.id for t in pagantes}
+    # Em teste = acesso liberado, mas nunca pagou (ou o pagamento já venceu)
+    em_teste  = [t for t in all_tenants if t.is_active and t.id not in ids_pag and t.status != 'suspended']
+    vencidos  = [t for t in all_tenants if t.status == 'active' and not t.is_active]
+    suspensos = [t for t in all_tenants if t.status == 'suspended']
+    mensais_total = [t for t in all_tenants if t.plan == 'mensal']
+    anuais_total  = [t for t in all_tenants if t.plan == 'anual']
+
+    receita_mensais = sum(float(ult_pgto[t.id].valor) for t in mensais_ativos)
+    receita_anuais  = sum(float(ult_pgto[t.id].valor) for t in anuais_ativos)
+    mrr = receita_mensais + receita_anuais / 12
     arr = mrr * 12
 
-    # Pagamentos reais
-    todos_pgtos = Pagamento.query.order_by(Pagamento.paid_at.desc()).all()
-
     def _fat_pgtos(pgtos):
-        """Calcula faturamento pelo preço fixo do plano, ignorando valor bruto do MP."""
-        return sum(
-            PRECO_ANUAL if p.plano == 'anual' else PRECO_MENSAL
-            for p in pgtos
-        )
+        return sum(float(p.valor) for p in pgtos)
 
     # Faturamento do mês atual
     pgtos_mes_atual = [
@@ -322,18 +332,19 @@ def faturamento():
     meses_fat        = []
     meses_fat_mensal = []
     meses_fat_anual  = []
+    _nomes = ['', 'jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
     for i in range(11, -1, -1):
         mes = (hoje.month - 1 - i) % 12 + 1
         ano = hoje.year + ((hoje.month - 1 - i) // 12)
-        meses_labels.append(f"{month_abbr[mes]}/{str(ano)[2:]}")
+        meses_labels.append(f"{_nomes[mes]}/{str(ano)[2:]}")
         meses_novas.append(sum(
             1 for t in all_tenants
             if t.created_at.year == ano and t.created_at.month == mes
         ))
         pgtos_mes = [p for p in todos_pgtos if p.paid_at.year == ano and p.paid_at.month == mes]
-        fat_m = sum(PRECO_MENSAL for p in pgtos_mes if p.plano == 'mensal')
-        fat_a = sum(PRECO_ANUAL  for p in pgtos_mes if p.plano == 'anual')
+        fat_m = sum(float(p.valor) for p in pgtos_mes if p.plano != 'anual')
+        fat_a = sum(float(p.valor) for p in pgtos_mes if p.plano == 'anual')
         meses_fat_mensal.append(round(fat_m, 2))
         meses_fat_anual.append(round(fat_a, 2))
         meses_fat.append(round(fat_m + fat_a, 2))
@@ -346,6 +357,11 @@ def faturamento():
         anuais_total=anuais_total,
         vencidos=vencidos,
         suspensos=suspensos,
+        em_teste=em_teste,
+        ult_pgto=ult_pgto, timedelta_365=timedelta(days=365),
+        ids_pag=ids_pag,
+        receita_mensais=receita_mensais,
+        receita_anuais=receita_anuais,
         mrr=mrr,
         arr=arr,
         fat_mes_atual=fat_mes_atual,
