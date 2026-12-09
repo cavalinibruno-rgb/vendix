@@ -113,7 +113,7 @@
     </div>
   </div>
 
-  {% if tenant.plan == 'mensal' and not tenant.preapproval_id and tenant.is_active %}
+  {% if tenant.plan == 'mensal' and not tenant.preapproval_id and tenant.is_active and (matriz or tenant).assinou_pelo_site %}
   <!-- Mensal pago no Pix: renovar antes de vencer -->
   <div class="card mb-4" style="border:1px solid rgba(61,220,151,.35);">
     <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-3">
@@ -156,7 +156,7 @@
   </div>
   {% endif %}
 
-  {% if tenant.plan == 'mensal' and tenant.is_active %}
+  {% if tenant.plan == 'mensal' and tenant.is_active and (matriz or tenant).assinou_pelo_site %}
   <!-- Upgrade para anual -->
   <div class="card mb-4 border-warning" style="border-color:rgba(201,168,76,.4) !important;">
     <div class="card-body">
