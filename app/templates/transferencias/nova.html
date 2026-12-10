@@ -73,7 +73,10 @@ function adicionar(p) {
   itens.appendChild(tr);
 }
 document.getElementById('formTransf').addEventListener('submit', e => {
-  if (!itens.querySelector('input[name=qtd]')) { e.preventDefault(); alert('Adicione pelo menos um produto.'); }
+  if (!itens.querySelector('input[name=qtd]')) { e.preventDefault(); alert('Adicione pelo menos um produto.'); return; }
+  const b = e.target.querySelector('button[type=submit]');
+  if (b.disabled) { e.preventDefault(); return; }
+  setTimeout(() => { b.disabled = true; b.textContent = 'Enviando...'; }, 0);
 });
 </script>
 {% endblock %}

@@ -640,6 +640,9 @@ def excluir(product_id):
     # Desvincula itens de venda e movimentações (mantém histórico, só remove FK)
     SaleItem.query.filter_by(product_id=product.id).update({'product_id': None})
     StockMovement.query.filter_by(product_id=product.id).update({'product_id': None})
+    from app.models.transferencia import TransferenciaItem
+    TransferenciaItem.query.filter_by(produto_origem_id=product.id).update({'produto_origem_id': None})
+    TransferenciaItem.query.filter_by(produto_destino_id=product.id).update({'produto_destino_id': None})
     db.session.delete(product)
     db.session.commit()
     flash('Produto removido.', 'success')

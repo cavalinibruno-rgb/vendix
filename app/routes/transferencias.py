@@ -98,12 +98,18 @@ def nova():
         if destino_id not in {l.id for l in destinos}:
             flash('Escolha a loja de destino.', 'danger')
             return redirect(url_for('transferencias.nova'))
-        ids  = request.form.getlist('produto_id', type=int)
-        qtds = request.form.getlist('qtd', type=int)
+        ids  = request.form.getlist('produto_id')
+        qtds = request.form.getlist('qtd')
+        if len(ids) != len(qtds):
+            flash('Lista de produtos inválida. Tente novamente.', 'danger')
+            return redirect(url_for('transferencias.nova'))
         pedidos = {}
         for pid, q in zip(ids, qtds):
-            if pid and q and q > 0:
-                pedidos[pid] = pedidos.get(pid, 0) + q
+            pid, q = (pid or '').strip(), (q or '').strip()
+            if not pid.isdigit() or not q.isdigit() or int(q) <= 0:
+                flash('Informe quantidades inteiras maiores que zero.', 'danger')
+                return redirect(url_for('transferencias.nova'))
+            pedidos[int(pid)] = pedidos.get(int(pid), 0) + int(q)
         if not pedidos:
             flash('Adicione pelo menos um produto com quantidade.', 'danger')
             return redirect(url_for('transferencias.nova'))
@@ -165,14 +171,14 @@ def nota(tr_id):
 
 def _produto_no_destino(item, destino_id):
     """Acha o produto equivalente no destino (vínculo anterior ou mesmo nome); senão cria a cópia."""
-    if item.produto_destino_id:
-        p = Product.query.filter_by(id=item.produto_destino_id, tenant_id=destino_id).first()
-        if p:
-            return p
-    p = (Product.query.filter(Product.tenant_id == destino_id, Product.pack_parent_id.is_(None),
-                              db.func.lower(Product.name) == item.nome.lower())
-         .order_by(Product.active.desc(), Product.id).first())
-    if p:
+    combos = {c for (c,) in db.session.query(ComboItem.combo_id).distinct()}
+    candidatos = (Product.query.filter(Product.tenant_id == destino_id, Product.pack_parent_id.is_(None),
+                                       db.func.lower(db.func.trim(Product.name)) == item.nome.strip().lower())
+                  .order_by(Product.active.desc(), Product.id).all())
+    candidatos = [c for c in candidatos if c.id not in combos and not (c.combo_grupos or '').strip()]
+    if candidatos:
+        p = candidatos[0]
+        p.active = True   # produto inativo com o mesmo nome volta a aparecer
         return p
     orig = Product.query.get(item.produto_origem_id) if item.produto_origem_id else None
     tipo_id = marca_id = None
@@ -221,14 +227,27 @@ def receber(tr_id):
     if tr.status != 'em_transito':
         flash('Essa transferência já foi finalizada.', 'warning')
         return redirect(url_for('transferencias.detalhe', tr_id=tr.id))
+    recebidos = {}
     for it in tr.itens:
-        q = request.form.get(f'recebido_{it.id}', type=int)
-        if q is None or q < 0:
+        bruto = (request.form.get(f'recebido_{it.id}') or '').strip()
+        if bruto == '':
             q = it.qtd_enviada
-        it.qtd_recebida = min(q, it.qtd_enviada)
-        p = _produto_no_destino(it, tr.destino_id)
-        it.produto_destino_id = p.id
+        elif bruto.isdigit():
+            q = int(bruto)
+        else:
+            db.session.rollback()
+            flash(f'Quantidade recebida inválida para "{it.nome}".', 'danger')
+            return redirect(url_for('transferencias.detalhe', tr_id=tr.id))
+        if q > it.qtd_enviada:
+            db.session.rollback()
+            flash(f'"{it.nome}": recebido ({q}) não pode ser maior que o enviado ({it.qtd_enviada}).', 'danger')
+            return redirect(url_for('transferencias.detalhe', tr_id=tr.id))
+        recebidos[it.id] = q
+    for it in tr.itens:
+        it.qtd_recebida = recebidos[it.id]
         if it.qtd_recebida > 0:
+            p = _produto_no_destino(it, tr.destino_id)
+            it.produto_destino_id = p.id
             p.stock_quantity = (p.stock_quantity or 0) + it.qtd_recebida
             _movimento(tr.destino_id, p, 'entrada', it.qtd_recebida,
                        f'Transferência #{tr.id} recebida de {tr.origem.store_name}')

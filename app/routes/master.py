@@ -182,6 +182,13 @@ def tenant_excluir(tenant_id):
         ex(t("DELETE FROM sales WHERE tenant_id = :tid"), {'tid': tid})
         ex(t("DELETE FROM cash_registers WHERE tenant_id = :tid"), {'tid': tid})
         ex(t("DELETE FROM stock_movements WHERE tenant_id = :tid"), {'tid': tid})
+        ex(t("""DELETE FROM transferencia_itens WHERE transferencia_id IN
+                (SELECT id FROM transferencias WHERE origem_id = :tid OR destino_id = :tid)"""), {'tid': tid})
+        ex(t("DELETE FROM transferencias WHERE origem_id = :tid OR destino_id = :tid"), {'tid': tid})
+        ex(t("""UPDATE transferencia_itens SET produto_origem_id = NULL WHERE produto_origem_id IN
+                (SELECT id FROM products WHERE tenant_id = :tid)"""), {'tid': tid})
+        ex(t("""UPDATE transferencia_itens SET produto_destino_id = NULL WHERE produto_destino_id IN
+                (SELECT id FROM products WHERE tenant_id = :tid)"""), {'tid': tid})
         ex(t("DELETE FROM customer_addresses WHERE tenant_id = :tid"), {'tid': tid})
         ex(t("DELETE FROM customers WHERE tenant_id = :tid"), {'tid': tid})
         ex(t("""UPDATE products SET pack_parent_id = NULL
