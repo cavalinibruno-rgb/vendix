@@ -916,6 +916,7 @@ let prodModalAtual = null;
 fetch('/clientes/bairros/api').then(r => r.json()).then(d => { bairros = d; preencherBairros(); }).catch(()=>{});
 
 fetch('/produtos/api/todos').then(r => r.json()).then(lista => {
+  aplicarFilaNoEstoque(lista);
   todosProds = lista;
   lista.forEach(p => { produtosCache[String(p.id)] = p; });
   construirAbas(lista);
@@ -1119,6 +1120,7 @@ function clicarProduto(p) {
 }
 function recarregarProdutos() {               // atualiza o estoque mostrado após cada venda
   fetch('/produtos/api/todos').then(r => r.json()).then(lista => {
+    aplicarFilaNoEstoque(lista);
     todosProds = lista; produtosCache = {};
     lista.forEach(p => { produtosCache[String(p.id)] = p; });
     aplicarFiltros();
@@ -2064,8 +2066,10 @@ function finalizarVenda() {
       discount_type:   'value',
       items:           carrinho,
     };
-    fetch('/vendas/confirmar', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) })
-      .then(r=>r.json()).then(async d => {
+    payload.client_uuid = novoUuid();
+    enviarVenda(payload)
+      .then(async d => {
+        if (d.offline) { vendaOffline(payload); return; }
         if (d.sale_id) {
           if (window.electronAPI && window.electronAPI.printRaw) {
             limparVenda();  // libera o PDV imediatamente, antes de qualquer await
@@ -2113,13 +2117,10 @@ function finalizarVenda() {
     items: carrinho,
   };
 
-  fetch('/vendas/confirmar', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  .then(r => r.json())
+  payload.client_uuid = novoUuid();
+  enviarVenda(payload)
   .then(async d => {
+    if (d.offline) { vendaOffline(payload); return; }
     if (d.sale_id) {
       const url = `${window.location.origin}/vendas/${d.sale_id}/comprovante`;
       if (window.electronAPI && window.electronAPI.printRaw) {
@@ -2137,6 +2138,186 @@ function finalizarVenda() {
   })
   .catch(() => { aviso('Erro de comunicação ao finalizar venda.'); _reativar(); });
 }
+
+// ── Modo offline ──────────────────────────────────────
+// Sem internet a venda fica guardada neste computador (fila) e é enviada sozinha
+// quando a internet volta. Cada venda tem um id único: o servidor nunca lança duas vezes.
+const CAIXA_ID    = {{ caixa_id }};
+const RECIBO_COLS = {{ current_user.tenant.recibo_cols or 32 }};
+const LOJA_NOME   = {{ (current_user.tenant.store_name or 'Vendix')|tojson }};
+const FILA_KEY    = 'vendix_fila_offline_{{ current_user.tenant_id }}_{{ current_user.id }}';
+let _sincronizando = false;
+
+function novoUuid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+}
+function lerFila() { try { return JSON.parse(localStorage.getItem(FILA_KEY) || '[]'); } catch (e) { return []; } }
+function gravarFila(f) { localStorage.setItem(FILA_KEY, JSON.stringify(f)); atualizarSeloOffline(); }
+
+function _horaLocalIso() {
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+
+// POST da venda. Falha de rede, demora ou servidor fora do ar → {offline:true}
+function enviarVenda(payload, ms) {
+  const ctrl = window.AbortController ? new AbortController() : null;
+  const t = ctrl ? setTimeout(() => ctrl.abort(), ms || 12000) : null;
+  return fetch('/vendas/confirmar', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload), signal: ctrl ? ctrl.signal : undefined,
+  }).then(async r => {
+    if (t) clearTimeout(t);
+    if ([502, 503, 504].includes(r.status)) return { offline: true };
+    try { return await r.json(); } catch (e) { return r.ok || r.status >= 500 ? { offline: true } : { error: 'Resposta inválida do servidor' }; }
+  }).catch(() => { if (t) clearTimeout(t); return { offline: true }; });
+}
+
+function vendaOffline(payload) {
+  const total = getTotal();
+  const f = lerFila();
+  f.push(Object.assign({}, payload, {
+    offline: true, offline_at: _horaLocalIso(), caixa_id: CAIXA_ID, _total: total, _erro: null,
+  }));
+  gravarFila(f);
+  // estoque na tela já sem esta venda (se a lista não puder ser recarregada)
+  aplicarFilaNoEstoque(todosProds, [payload]);
+  const itens = carrinho.map(i => ({ name: i.name, quantity: i.quantity, total: i.total }));
+  limparVenda();
+  imprimirOffline(payload, itens, total);
+  aviso('Sem internet: venda salva neste computador. Ela será enviada sozinha quando a internet voltar.');
+}
+
+// Estoque mostrado na tela desconta as vendas que ainda não foram enviadas
+function aplicarFilaNoEstoque(lista, vendas) {
+  const fila = vendas || lerFila();
+  if (!fila.length) return;
+  const qtd = {};
+  fila.forEach(v => (v.items || []).forEach(i => {
+    if (i.product_id) qtd[String(i.product_id)] = (qtd[String(i.product_id)] || 0) + Number(i.quantity || 0);
+  }));
+  lista.forEach(p => {
+    const q = qtd[String(p.id)];
+    if (q && p.disponivel !== null && p.disponivel !== undefined) p.disponivel = Math.max(0, p.disponivel - q);
+  });
+}
+
+async function sincronizarFila() {
+  if (_sincronizando) return;
+  let f = lerFila();
+  if (!f.length) return;
+  _sincronizando = true;
+  try {
+    for (const v of f.slice()) {
+      const d = await enviarVenda(v, 20000);
+      if (d.offline) break;                       // ainda sem internet: tenta depois
+      f = lerFila();
+      const idx = f.findIndex(x => x.client_uuid === v.client_uuid);
+      if (idx < 0) continue;
+      if (d.sale_id) f.splice(idx, 1);
+      else f[idx]._erro = d.error || 'Erro desconhecido';
+      gravarFila(f);
+    }
+  } finally {
+    _sincronizando = false;
+    if (navigator.onLine) recarregarProdutos();
+  }
+}
+
+function atualizarSeloOffline() {
+  let el = document.getElementById('seloOffline');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'seloOffline';
+    el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:2000;padding:8px 14px;border-radius:20px;'
+      + 'font-weight:700;font-size:.85rem;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35);display:none;';
+    el.onclick = mostrarFilaOffline;
+    document.body.appendChild(el);
+  }
+  const f = lerFila(), erros = f.filter(v => v._erro).length;
+  if (!navigator.onLine || f.length) {
+    el.style.display = 'block';
+    el.style.background = erros ? '#dc3545' : (navigator.onLine ? '#f59e0b' : '#6c757d');
+    el.style.color = '#fff';
+    el.innerHTML = (navigator.onLine ? '<i class="bi bi-cloud-upload me-1"></i>' : '<i class="bi bi-wifi-off me-1"></i>Sem internet')
+      + (f.length ? `${navigator.onLine ? '' : ' · '}${f.length} venda(s) aguardando envio` : '')
+      + (erros ? ` · ${erros} com erro` : '');
+  } else {
+    el.style.display = 'none';
+  }
+}
+
+function mostrarFilaOffline() {
+  const f = lerFila();
+  if (!f.length) { aviso(navigator.onLine ? 'Nenhuma venda pendente.' : 'Sem internet. As vendas ficam salvas aqui e são enviadas quando a internet voltar.'); return; }
+  const linhas = f.map((v, n) => `${n + 1}) ${v.offline_at.replace('T', ' ').slice(0, 16)}  R$ ${fmtNum(v._total || 0)}`
+    + (v._erro ? `\n   ERRO: ${v._erro}` : ''));
+  const comErro = f.filter(v => v._erro);
+  if (comErro.length && confirm(linhas.join('\n') + '\n\nHá venda(s) que o servidor recusou. Descartar as vendas com ERRO?\n(Cancelar = manter e tentar de novo)')) {
+    gravarFila(lerFila().filter(v => !v._erro));
+    return;
+  }
+  if (!comErro.length) alert(linhas.join('\n'));
+  sincronizarFila();
+}
+
+// Cupom ESC/POS montado aqui mesmo (sem servidor)
+const _CP850 = {'á':0xa0,'à':0x85,'â':0x83,'ã':0xc6,'é':0x82,'ê':0x88,'í':0xa1,'ó':0xa2,'ô':0x93,'õ':0xe4,'ú':0xa3,'ü':0x81,'ç':0x87,
+  'Á':0xb5,'À':0xb7,'Â':0xb6,'Ã':0xc7,'É':0x90,'Ê':0xd2,'Í':0xd6,'Ó':0xe0,'Ô':0xe2,'Õ':0xe5,'Ú':0xe9,'Ü':0x9a,'Ç':0x80,'º':0xa7,'ª':0xa6,'└':0xc0};
+function _escposBytes(txt) {
+  const out = [];
+  for (const ch of txt) {
+    const c = ch.charCodeAt(0);
+    out.push(c < 128 ? c : (_CP850[ch] !== undefined ? _CP850[ch] : 0x3f));
+  }
+  return out;
+}
+async function imprimirOffline(payload, itens, total) {
+  if (!(window.electronAPI && window.electronAPI.printRaw)) return;   // navegador: sem impressão offline
+  const printer = localStorage.getItem('vendix_printer');
+  if (!printer) return;
+  const W = RECIBO_COLS, ESC = '\x1b', GS = '\x1d';
+  const R = v => 'R$' + Number(v || 0).toFixed(2);
+  const col = (l, r) => { r = String(r); l = String(l).slice(0, W - r.length - 1); return l.padEnd(W - r.length) + r + '\n'; };
+  const ctr = t => { t = String(t).slice(0, W); const e = Math.floor((W - t.length) / 2); return ' '.repeat(e) + t + '\n'; };
+  const sep = c => (c || '-').repeat(W) + '\n';
+  const nomes = {dinheiro:'Dinheiro',cartao_credito:'Credito',cartao_debito:'Debito',pix:'Pix',conta:'Conta',funcionario:'Funcionario',
+    entrega_dinheiro:'Dinheiro',entrega_pix:'Pix',entrega_cartao_credito:'Credito',entrega_cartao_debito:'Debito',combinado:'Combinado'};
+  const agora = new Date();
+  let t = ESC + '@' + ESC + 't\x02' + ESC + 'a\x00' + ESC + 'E\x01';
+  t += ctr(LOJA_NOME.toUpperCase()) + sep('=');
+  t += ctr('VENDA OFFLINE') + ctr(agora.toLocaleDateString('pt-BR') + '  |  ' + agora.toLocaleTimeString('pt-BR').slice(0, 5)) + sep('=');
+  itens.forEach(i => { t += col(`${i.quantity}x ${i.name}`, R(i.total)); });
+  t += sep();
+  const sub = itens.reduce((s, i) => s + i.total, 0);
+  t += col('Subtotal', R(sub));
+  if (payload.delivery_mode === 'entrega' && payload.delivery_fee > 0) t += col('Taxa Entrega', R(payload.delivery_fee));
+  if (payload.discount > 0) t += col('Desconto', '-' + R(payload.discount));
+  t += sep('=') + col('TOTAL', R(total)) + sep('=');
+  if (payload.payment_method === 'combinado') {
+    t += col('Pagamento', 'Combinado');
+    (payload.payment_entries || []).forEach(e => { t += col('  ' + (nomes[e.method] || e.method), R(e.amount)); });
+  } else {
+    t += col('Pagamento', nomes[payload.payment_method] || payload.payment_method);
+    if (payload.amount_paid && payload.amount_paid > total) {
+      t += col('  Recebido', R(payload.amount_paid)) + col('  Troco', R(payload.amount_paid - total));
+    }
+  }
+  if (payload.notes) t += sep() + ('Obs: ' + payload.notes).slice(0, W) + '\n';
+  t += sep() + ctr('Obrigado pela preferencia!') + '\n\n\n\n' + GS + 'V\x01';
+  const bytes = _escposBytes(t);
+  let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
+  window.electronAPI.printRaw('data:application/octet-stream;base64,' + btoa(bin), printer)
+    .then(r => { if (r && !r.ok) console.error('[print offline]', r.error); })
+    .catch(e => console.error('[print offline]', e));
+}
+
+window.addEventListener('online',  () => { atualizarSeloOffline(); sincronizarFila(); });
+window.addEventListener('offline', atualizarSeloOffline);
+setInterval(sincronizarFila, 30000);
+document.addEventListener('DOMContentLoaded', () => { atualizarSeloOffline(); sincronizarFila(); });
+if (document.readyState !== 'loading') { atualizarSeloOffline(); sincronizarFila(); }
 
 // ── Reset PDV após venda (Electron) ───────────────────
 function limparVenda() {

@@ -111,6 +111,37 @@ def _caixa_aberto():
     ).first()
 
 
+def _caixa_da_venda(caixa_id=None):
+    """Caixa aberto do operador. Para venda offline, aceita também o caixa (do mesmo
+    operador) em que a venda foi feita, mesmo que já tenha sido fechado depois."""
+    caixa = _caixa_aberto()
+    if caixa or not caixa_id:
+        return caixa
+    try:
+        c = CashRegister.query.filter_by(id=int(caixa_id), tenant_id=tid()).first()
+    except (TypeError, ValueError):
+        return None
+    if not c:
+        return None
+    uid = current_user.id
+    if isinstance(uid, str) and uid.startswith('e_'):
+        return c if c.operator_employee_id == int(uid[2:]) else None
+    return c if (c.opened_by == uid and c.operator_employee_id is None) else None
+
+
+def _hora_offline(valor):
+    """Hora local em que a venda offline foi feita (ISO). Fora de 7 dias ou no futuro → agora."""
+    from datetime import datetime, timedelta
+    try:
+        dt = datetime.fromisoformat(str(valor)[:19])
+    except (TypeError, ValueError):
+        return None
+    agora = datetime.now()
+    if dt > agora + timedelta(minutes=5) or dt < agora - timedelta(days=7):
+        return None
+    return dt
+
+
 def _log_caixa_nao_encontrado(uid, emp_id):
     """DIAGNÓSTICO: registra por que o caixa do funcionário não foi encontrado.
     Ajuda a identificar bug intermitente 'Abra o caixa' com caixa visivelmente aberto."""
@@ -145,19 +176,30 @@ def nova():
     _cfg = tenant.get_settings() if tenant else {}
     evento_visivel = _cfg.get('modo_evento_visivel', False)
     acrescimo_cartao = _cfg.get('acrescimo_cartao', 0) or 0
-    return render_template('sales/nova.html', event_mode=event_mode, evento_visivel=evento_visivel,
+    return render_template('sales/nova.html', caixa_id=_caixa_aberto().id, event_mode=event_mode, evento_visivel=evento_visivel,
                            acrescimo_cartao=acrescimo_cartao,
                            acrescimo_tipo=_cfg.get('acrescimo_tipo', 'fixo'))
 
 @sales_bp.route('/confirmar', methods=['POST'])
 @login_required
 def confirmar():
-    if not _caixa_aberto():
-        return jsonify({'error': 'Caixa fechado. Abra o caixa antes de realizar uma venda.'}), 403
-
-    data = request.get_json()
+    data = request.get_json(silent=True)
     if not data or not data.get('items'):
         return jsonify({'error': 'Carrinho vazio'}), 400
+
+    # Id gerado no PDV: se a venda já entrou (reenvio após queda de internet), devolve a mesma
+    client_uuid = (str(data.get('client_uuid') or '').strip()[:40]) or None
+    if client_uuid:
+        ja = Sale.query.filter_by(tenant_id=tid(), client_uuid=client_uuid).first()
+        if ja:
+            return jsonify({'sale_id': ja.id, 'duplicada': True})
+
+    # Venda feita sem internet: entra no caixa em que foi feita, com a hora em que foi feita
+    offline = bool(data.get('offline'))
+    venda_em = _hora_offline(data.get('offline_at')) if offline else None
+    caixa = _caixa_da_venda(data.get('caixa_id') if offline else None)
+    if not caixa:
+        return jsonify({'error': 'Caixa fechado. Abra o caixa antes de realizar uma venda.'}), 403
 
     import json as _json
     customer_id    = data.get('customer_id') or None
@@ -194,7 +236,7 @@ def confirmar():
                    + [e['product_id'] for l, _x in _esc.values() for e in l])
 
     # Sem estoque, não vende (depósito). Vendas de apps já aconteceram no app → registra mesmo assim.
-    if source != 'app':
+    if source != 'app' and not offline:   # offline: a venda já aconteceu no balcão
         from app.estoque import faltas_estoque
         faltas = faltas_estoque(current_user.tenant,
                                 [(i.get('product_id'), i.get('quantity', 0), i.get('name', ''),
@@ -295,7 +337,6 @@ def confirmar():
             return jsonify({'error': f'As formas de pagamento somam R$ {soma_formas:.2f}, mas a venda é de '
                                      f'R$ {total:.2f}. Ajuste os valores e tente de novo.'}), 400
 
-    caixa = _caixa_aberto()
     cashier = caixa.operator_name if caixa and caixa.operator_name else (current_user.display_name or current_user.username)
 
     sale = Sale(
@@ -318,7 +359,11 @@ def confirmar():
         payment_entries  = payment_entries_json,
         employee_id      = int(employee_id) if employee_id else None,
         cash_register_id = caixa.id if caixa else None,
+        client_uuid      = client_uuid,
+        offline          = offline,
     )
+    if venda_em:
+        sale.created_at = venda_em
     db.session.add(sale)
     db.session.flush()
 
@@ -363,6 +408,10 @@ def confirmar():
         db.session.commit()
     except Exception as e:
         db.session.rollback()
+        if client_uuid:   # mesma venda enviada duas vezes ao mesmo tempo
+            ja = Sale.query.filter_by(tenant_id=tid(), client_uuid=client_uuid).first()
+            if ja:
+                return jsonify({'sale_id': ja.id, 'duplicada': True})
         from flask import current_app
         current_app.logger.error(f'[confirmar_venda] {e}')
         return jsonify({'error': str(e)}), 500
@@ -380,7 +429,7 @@ def confirmar():
                 tenant_id   = tid(),
                 employee_id = emp.id,
                 amount      = valor_vale,
-                date        = _date.today(),
+                date        = (venda_em.date() if venda_em else _date.today()),
                 notes       = f'Venda #{sale.sale_number or sale.id} — PDV',
                 sale_id     = sale.id,
             )
