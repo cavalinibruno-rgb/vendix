@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Nova transferência — Vendix{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1><i class="bi bi-arrow-left-right me-2 text-warning"></i>Nova transferência</h1>
+  <p class="text-muted">Saindo de <strong>{{ current_user.tenant.store_name }}</strong>. O estoque sai daqui ao enviar e entra no destino quando lá confirmarem o recebimento.</p>
+</div>
+
+<form method="post" id="formTransf">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card mb-3"><div class="card-body">
+    <label class="form-label fw-semibold">Para qual loja?</label>
+    <select name="destino_id" class="form-select" required>
+      <option value="">Escolha...</option>
+      {% for l in destinos %}<option value="{{ l.id }}">{{ l.store_name }}{% if not l.matriz_id %} (matriz){% endif %}</option>{% endfor %}
+    </select>
+  </div></div>
+
+  <div class="card mb-3"><div class="card-body">
+    <label class="form-label fw-semibold">Adicionar produto</label>
+    <input type="search" id="busca" class="form-control" placeholder="Digite o nome do produto..." autocomplete="off">
+    <div class="list-group mt-1" id="sugestoes" style="max-height:260px;overflow:auto"></div>
+  </div></div>
+
+  <div class="card mb-3">
+    <div class="card-header">Produtos a enviar</div>
+    <table class="table mb-0 align-middle">
+      <thead><tr><th>Produto</th><th class="text-end">Em estoque</th><th style="width:140px">Quantidade</th><th></th></tr></thead>
+      <tbody id="itens"><tr id="vazio"><td colspan="4" class="text-center text-muted py-3">Nenhum produto adicionado.</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card mb-3"><div class="card-body">
+    <label class="form-label">Observação (opcional)</label>
+    <input type="text" name="obs" class="form-control" maxlength="500" placeholder="Ex: levado pelo motoboy João">
+  </div></div>
+
+  <button class="btn btn-warning fw-semibold btn-lg" type="submit"><i class="bi bi-send me-1"></i>Enviar e imprimir notinha</button>
+  <a href="{{ url_for('transferencias.index') }}" class="btn btn-outline-secondary btn-lg ms-2">Voltar</a>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const DADOS = [{% for p in produtos %}{id: {{ p.id }}, nome: {{ p.name|tojson }}, est: {{ p.stock_quantity or 0 }}}{{ ',' if not loop.last }}{% endfor %}];
+const busca = document.getElementById('busca'), sug = document.getElementById('sugestoes'), itens = document.getElementById('itens');
+function norm(s){ return s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+busca.addEventListener('input', () => {
+  const t = norm(busca.value.trim()); sug.innerHTML = '';
+  if (!t) return;
+  DADOS.filter(p => norm(p.nome).includes(t)).slice(0, 30).forEach(p => {
+    const a = document.createElement('button'); a.type = 'button';
+    a.className = 'list-group-item list-group-item-action d-flex justify-content-between';
+    a.innerHTML = `<span></span><small class="text-muted">estoque: ${p.est}</small>`;
+    a.firstChild.textContent = p.nome;
+    a.disabled = p.est <= 0;
+    a.onclick = () => adicionar(p);
+    sug.appendChild(a);
+  });
+});
+function adicionar(p) {
+  sug.innerHTML = ''; busca.value = ''; busca.focus();
+  const ex = itens.querySelector(`tr[data-id="${p.id}"] input[name=qtd]`);
+  if (ex) { ex.value = Math.min(p.est, (+ex.value || 0) + 1); return; }
+  document.getElementById('vazio')?.remove();
+  const tr = document.createElement('tr'); tr.dataset.id = p.id;
+  tr.innerHTML = `<td></td><td class="text-end">${p.est}</td>
+    <td><input type="hidden" name="produto_id" value="${p.id}">
+        <input type="number" name="qtd" class="form-control" min="1" max="${p.est}" value="1" required></td>
+    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></td>`;
+  tr.firstChild.textContent = p.nome;
+  tr.querySelector('button').onclick = () => tr.remove();
+  itens.appendChild(tr);
+}
+document.getElementById('formTransf').addEventListener('submit', e => {
+  if (!itens.querySelector('input[name=qtd]')) { e.preventDefault(); alert('Adicione pelo menos um produto.'); }
+});
+</script>
+{% endblock %}

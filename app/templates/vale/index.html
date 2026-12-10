@@ -93,6 +93,15 @@
                           title="Definir acesso">
                     <i class="bi bi-key{{ '-fill' if e.username else '' }}"></i>
                   </button>
+                  {% if tem_filiais %}
+                  <form method="post" action="{{ url_for('vale.funcionario_transferir', emp_id=e.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-sm {{ 'btn-warning' if e.pode_transferir else 'btn-outline-secondary' }}"
+                            title="{{ 'Pode transferir estoque entre lojas (clique para bloquear)' if e.pode_transferir else 'Não pode transferir estoque (clique para permitir)' }}">
+                      <i class="bi bi-arrow-left-right"></i>
+                    </button>
+                  </form>
+                  {% endif %}
                   {% endif %}
                   <form method="post" action="{{ url_for('vale.funcionario_excluir', emp_id=e.id) }}"
                         data-confirm='Excluir {{ e.name }} e todos os vales?'>

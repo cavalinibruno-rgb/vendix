@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Transferência #{{ tr.id }}</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#e0e0e0; display:flex; flex-direction:column; align-items:center; padding:20px 8px; font-family:'Courier New',Courier,monospace; }
+  .ticket { background:#fff; width:{{ largura }}mm; padding:4mm; font-size:{{ '9pt' if largura == '58' else '10pt' }}; line-height:1.4; color:#000; font-weight:600; }
+  .c { text-align:center; } .b { font-weight:800; } .sep { border-top:1px dashed #000; margin:6px 0; }
+  table { width:100%; border-collapse:collapse; } td { vertical-align:top; padding:1px 0; } td.q { text-align:right; white-space:nowrap; padding-left:6px; }
+  .ass { margin-top:28px; border-top:1px solid #000; text-align:center; padding-top:2px; font-size:.9em; }
+  .btns { margin-top:12px; } .btns button { padding:8px 18px; font-size:14px; cursor:pointer; }
+  @media print { body { background:#fff; padding:0; } .btns { display:none; } @page { margin:0; size:{{ largura }}mm auto; } }
+</style>
+</head>
+<body>
+<div class="ticket">
+  <div class="c b">NOTA DE TRANSFERÊNCIA</div>
+  <div class="c b" style="font-size:1.3em">Nº {{ tr.id }}</div>
+  <div class="c">{{ tr.enviado_em.strftime('%d/%m/%Y %H:%M') }}</div>
+  <div class="c">(sem valor fiscal)</div>
+  <div class="sep"></div>
+  <div><span class="b">DE:</span> {{ tr.origem.store_name }}</div>
+  <div><span class="b">PARA:</span> {{ tr.destino.store_name }}</div>
+  <div><span class="b">ENVIADO POR:</span> {{ tr.enviado_por }}</div>
+  <div class="sep"></div>
+  <table>
+    <tr><td class="b">PRODUTO</td><td class="q b">QTD</td></tr>
+    {% for it in tr.itens %}<tr><td>{{ it.nome }}</td><td class="q">{{ it.qtd_enviada }}</td></tr>{% endfor %}
+  </table>
+  <div class="sep"></div>
+  <div>Total de itens: {{ tr.itens|length }} · Unidades: {{ tr.itens|sum(attribute='qtd_enviada') }}</div>
+  {% if tr.obs %}<div>Obs.: {{ tr.obs }}</div>{% endif %}
+  {% if tr.status == 'cancelada' %}<div class="sep"></div><div class="c b">*** CANCELADA ***</div>{% endif %}
+  <div class="ass">Recebido por (nome e assinatura)</div>
+  <div style="margin-top:14px">Data: ____/____/______</div>
+</div>
+<div class="btns"><button onclick="window.print()">Imprimir</button></div>
+<script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
+</body>
+</html>

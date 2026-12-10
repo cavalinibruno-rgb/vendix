@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, redirect, url_for, request, flash, jsonify
+from flask import Blueprint, render_template, redirect, url_for, request, flash, jsonify, abort
 from flask_login import login_required, current_user
 from app import db
 from app.models.vale import Employee, Vale
@@ -34,6 +34,7 @@ def index():
     return render_template('vale/index.html',
         employees=employees, totais=totais, total_geral=total_geral,
         mes=mes, ano=ano, meses=meses, motoboys=motoboys,
+        tem_filiais=len(current_user.tenant.lojas_da_empresa()) > 1 if current_user.tenant else False,
     )
 
 @vale_bp.route('/api/funcionarios')
@@ -105,6 +106,18 @@ def funcionario_credenciais(emp_id):
     e.set_password(senha)
     db.session.commit()
     flash(f'Credenciais de "{e.name}" salvas.', 'success')
+    return redirect(url_for('vale.index'))
+
+@vale_bp.route('/funcionario/<int:emp_id>/transferir', methods=['POST'])
+@login_required
+def funcionario_transferir(emp_id):
+    """Dono liga/desliga a permissão do funcionário de enviar/receber transferências de estoque."""
+    if current_user.is_employee:
+        abort(403)
+    e = Employee.query.filter_by(id=emp_id, tenant_id=tid(), role='caixa').first_or_404()
+    e.pode_transferir = not bool(e.pode_transferir)
+    db.session.commit()
+    flash(f'"{e.name}" {"agora PODE" if e.pode_transferir else "NÃO pode mais"} transferir estoque.', 'success')
     return redirect(url_for('vale.index'))
 
 @vale_bp.route('/funcionario/<int:emp_id>/excluir', methods=['POST'])

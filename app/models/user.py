@@ -116,6 +116,7 @@ class EmployeeLoginProxy(UserMixin):
         self.email        = None
         self.display_name = emp.name
         self.role         = emp.role  # 'caixa'
+        self.pode_transferir = bool(emp.pode_transferir)
         self.tenant       = Tenant.query.get(emp.tenant_id)
 
     def get_id(self):

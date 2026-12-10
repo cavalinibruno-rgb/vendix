@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Transferência #{{ tr.id }} — Vendix{% endblock %}
+{% block content %}
+{% set rot = {'em_transito': ('Em trânsito','bg-warning text-dark'), 'recebida': ('Recebida','bg-success'), 'cancelada': ('Cancelada','bg-secondary')} %}
+{% set sou_destino = tr.destino_id == current_user.tenant_id %}
+{% set sou_origem = tr.origem_id == current_user.tenant_id %}
+<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+  <div>
+    <h1><i class="bi bi-arrow-left-right me-2 text-warning"></i>Transferência #{{ tr.id }}
+      <span class="badge {{ rot[tr.status][1] }} fs-6 align-middle">{{ rot[tr.status][0] }}</span></h1>
+    <p class="text-muted">{{ tr.origem.store_name }} → {{ tr.destino.store_name }}</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('transferencias.nota', tr_id=tr.id) }}" target="_blank" id="btnNota" class="btn btn-outline-secondary"><i class="bi bi-printer me-1"></i>Notinha</a>
+    <a href="{{ url_for('transferencias.index') }}" class="btn btn-outline-secondary">Voltar</a>
+  </div>
+</div>
+
+<div class="card mb-3"><div class="card-body small">
+  <div><strong>Enviada por:</strong> {{ tr.enviado_por }} em {{ tr.enviado_em.strftime('%d/%m/%Y %H:%M') }}</div>
+  {% if tr.recebido_em %}<div><strong>Recebida por:</strong> {{ tr.recebido_por }} em {{ tr.recebido_em.strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
+  {% if tr.cancelado_em %}<div><strong>Cancelada por:</strong> {{ tr.cancelado_por }} em {{ tr.cancelado_em.strftime('%d/%m/%Y %H:%M') }}</div>{% endif %}
+  {% if tr.obs %}<div><strong>Obs.:</strong> {{ tr.obs }}</div>{% endif %}
+</div></div>
+
+<form method="post" action="{{ url_for('transferencias.receber', tr_id=tr.id) }}"{% if sou_destino and tr.status == 'em_transito' %} data-confirm="Confirmar o recebimento? O estoque desta loja será atualizado."{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card mb-3">
+    <div class="card-header">{% if sou_destino and tr.status == 'em_transito' %}Confira a mercadoria e informe o que chegou{% else %}Produtos{% endif %}</div>
+    <table class="table mb-0 align-middle">
+      <thead><tr><th>Produto</th><th class="text-end">Enviado</th><th class="text-end" style="width:160px">Recebido</th></tr></thead>
+      <tbody>
+      {% for it in tr.itens %}
+      <tr>
+        <td>{{ it.nome }}</td>
+        <td class="text-end">{{ it.qtd_enviada }}</td>
+        <td class="text-end">
+          {% if sou_destino and tr.status == 'em_transito' %}
+            <input type="number" name="recebido_{{ it.id }}" class="form-control text-end" min="0" max="{{ it.qtd_enviada }}" value="{{ it.qtd_enviada }}">
+          {% elif it.qtd_recebida is not none %}
+            <span class="{{ 'text-danger fw-bold' if it.qtd_recebida != it.qtd_enviada }}">{{ it.qtd_recebida }}{% if it.qtd_recebida != it.qtd_enviada %} (faltou {{ it.qtd_enviada - it.qtd_recebida }}){% endif %}</span>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if sou_destino and tr.status == 'em_transito' %}
+  <p class="small text-muted">Se veio faltando, diminua a quantidade recebida. A diferença fica registrada como divergência. Produto que ainda não existe nesta loja é cadastrado automaticamente.</p>
+  <button class="btn btn-success btn-lg fw-semibold"><i class="bi bi-check2-circle me-1"></i>Confirmar recebimento</button>
+  {% endif %}
+</form>
+
+{% if sou_origem and tr.status == 'em_transito' %}
+<form method="post" action="{{ url_for('transferencias.cancelar', tr_id=tr.id) }}" class="mt-3"
+      data-confirm="Cancelar a transferência #{{ tr.id }}? O estoque volta para esta loja.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn btn-outline-danger"><i class="bi bi-x-circle me-1"></i>Cancelar transferência</button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if request.args.get('imprimir') %}
+<script>window.open({{ url_for('transferencias.nota', tr_id=tr.id)|tojson }}, '_blank');</script>
+{% endif %}
+{% endblock %}

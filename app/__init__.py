@@ -91,6 +91,7 @@ def _run_migrations(db):
         )""",
         "ALTER TABLE employees ADD COLUMN IF NOT EXISTS username VARCHAR(64)",
         "ALTER TABLE employees ADD COLUMN IF NOT EXISTS password_hash VARCHAR(256)",
+        "ALTER TABLE employees ADD COLUMN IF NOT EXISTS pode_transferir BOOLEAN DEFAULT FALSE",
         """CREATE TABLE IF NOT EXISTS expenses (
             id SERIAL PRIMARY KEY,
             tenant_id INTEGER REFERENCES tenants(id) NOT NULL,
@@ -463,6 +464,7 @@ def create_app():
     from app.routes.insumos import insumos_bp
     from app.routes.empresa import empresa_bp
     from app.routes.ajuda import ajuda_bp
+    from app.routes.transferencias import transferencias_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
@@ -488,6 +490,7 @@ def create_app():
     app.register_blueprint(insumos_bp)
     app.register_blueprint(empresa_bp)
     app.register_blueprint(ajuda_bp)
+    app.register_blueprint(transferencias_bp)
 
     # Blueprints que o master (admin do sistema) pode acessar.
     # O master não tem loja própria, então é bloqueado das telas internas de loja.
@@ -617,6 +620,23 @@ def create_app():
         return {'lojas_empresa': [], 'loja_ativa_id': None}
 
     @app.context_processor
+    def inject_transferencias():
+        """Menu de transferências (empresa com filial + permissão) e aviso de mercadoria a receber."""
+        from flask_login import current_user
+        try:
+            if current_user.is_authenticated and not current_user.is_master:
+                from app.routes.transferencias import pode_transferir
+                t = current_user.tenant
+                if pode_transferir() and t and len(t.lojas_da_empresa()) > 1:
+                    from app.models.transferencia import Transferencia
+                    n = Transferencia.query.filter_by(destino_id=current_user.tenant_id,
+                                                      status='em_transito').count()
+                    return {'transf_menu': True, 'transf_a_receber': n}
+        except Exception:
+            pass
+        return {'transf_menu': False, 'transf_a_receber': 0}
+
+    @app.context_processor
     def inject_nav_badges():
         from flask_login import current_user
         badges = {'entregas_pendentes': 0, 'entregas_retorno': 0}
@@ -666,6 +686,7 @@ def preparar_banco(app):
         from app.models.pending_registration import PendingRegistration  # noqa: F401
         from app.models.app_release import AppRelease  # noqa: F401
         from app.models.sale_archive import SaleArchive  # noqa: F401
+        from app.models.transferencia import Transferencia  # noqa: F401
         db.create_all()
         _run_migrations(db)
         from app.seed import seed_master
