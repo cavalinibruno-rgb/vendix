@@ -29,7 +29,8 @@ def index():
 
     from app.horario import horarios, DIAS
     return render_template('config/index.html', cfg=cfg, coupons=coupons, tenant=tenant,
-                           horarios=horarios(cfg), dias_semana=DIAS)
+                           horarios=horarios(cfg), dias_semana=DIAS,
+                           entrega_nums=__import__('re').findall(r'\d+', cfg.get('delivery_time', '') or ''))
 
 @config_bp.route('/acrescimo-cartao', methods=['POST'])
 @login_required
@@ -70,7 +71,18 @@ def lanchonete_settings():
     from app.horario import do_form
     tenant = current_user.tenant
     cfg = tenant.get_settings()
-    cfg['delivery_time'] = request.form.get('delivery_time', '').strip()[:40]
+    def _min(campo):
+        v = ''.join(c for c in request.form.get(campo, '') if c.isdigit())[:3]
+        return int(v) if v else None
+    de, ate = _min('entrega_de'), _min('entrega_ate')
+    if de and ate and de > ate:
+        de, ate = ate, de
+    if de and ate and de != ate:
+        cfg['delivery_time'] = f'{de} a {ate} min'
+    elif de or ate:
+        cfg['delivery_time'] = f'{de or ate} min'
+    else:
+        cfg['delivery_time'] = ''
     cfg['horarios'] = do_form(request.form)
     tenant.save_settings(cfg)
     db.session.commit()

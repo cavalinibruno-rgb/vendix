@@ -100,9 +100,16 @@
           <div class="row g-2 mb-3">
             <div class="col-md-5">
               <label class="form-label fw-semibold">Tempo de entrega</label>
-              <input type="text" name="delivery_time" class="form-control" maxlength="40"
-                     placeholder="Ex: 30 a 50 min" value="{{ cfg.get('delivery_time', '') }}">
-              <div class="form-text">Aparece no link, ao lado de Aberto/Fechado. Deixe em branco para não mostrar.</div>
+              {% set _nums = entrega_nums %}
+              <div class="d-flex align-items-center gap-2">
+                <input type="number" name="entrega_de" class="form-control" style="max-width:110px" min="1" max="999"
+                       inputmode="numeric" placeholder="10" value="{{ _nums[0] if _nums|length > 0 }}">
+                <span class="text-muted">a</span>
+                <input type="number" name="entrega_ate" class="form-control" style="max-width:110px" min="1" max="999"
+                       inputmode="numeric" placeholder="30" value="{{ _nums[1] if _nums|length > 1 }}">
+                <span class="text-muted">min</span>
+              </div>
+              <div class="form-text">Só números. No link aparece "🛵 Entrega: 10 a 30 min". Deixe em branco para não mostrar.</div>
             </div>
           </div>
           <label class="form-label fw-semibold mb-1">Horário de funcionamento</label>
