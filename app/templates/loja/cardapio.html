@@ -415,9 +415,9 @@ body.moderno .sheet-body{flex:none;overflow:visible;padding-bottom:calc(18px + e
     <div class="loja-card-nome">{{ tenant.store_name }}</div>
     <div class="loja-card-meta">
       <span class="loja-status {{ 'aberta' if caixa_aberto else 'fechada' }}" style="{{ '' if caixa_aberto else 'font-weight:800;letter-spacing:.04em;' }}">● {{ 'Aberto' if caixa_aberto else 'FECHADO' }}</span>
-      {% if delivery_time %}<span class="loja-tempo">🛵 Entrega: {{ delivery_time }}</span>{% endif %}
       {% if horario_semana %}<span class="loja-tempo" style="cursor:pointer;" onclick="document.getElementById('horarioSemana').style.display = document.getElementById('horarioSemana').style.display === 'none' ? '' : 'none'">🕐 Hoje: {{ horario_hoje }} ▾</span>{% endif %}
     </div>
+    {% if delivery_time %}<div class="loja-card-meta" style="margin-top:6px;"><span class="loja-tempo">🛵 Entrega: {{ delivery_time }}</span></div>{% endif %}
   </div>
 </div>
 {% if horario_semana %}
