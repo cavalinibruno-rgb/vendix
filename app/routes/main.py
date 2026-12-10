@@ -10,15 +10,3 @@ def index():
             return redirect(url_for('master.dashboard'))
         return redirect(url_for('dashboard.index'))
     return render_template('landing.html')
-
-
-@main_bp.route('/sw.js')
-def service_worker():
-    """Service worker na raiz para controlar o PDV (offline)."""
-    import os
-    from flask import send_from_directory, current_app
-    resp = send_from_directory(os.path.join(current_app.root_path, 'static'), 'sw.js',
-                               mimetype='application/javascript')
-    resp.headers['Cache-Control'] = 'no-cache'
-    resp.headers['Service-Worker-Allowed'] = '/'
-    return resp
