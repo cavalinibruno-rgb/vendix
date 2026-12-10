@@ -54,7 +54,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
     <div class="mb-3">
-      <label class="form-label">Telefone / WhatsApp</label>
+      <label class="form-label">WhatsApp com DDD <span class="text-danger">*</span></label>
       <input type="tel" name="phone" class="form-control" placeholder="(21) 99999-9999"
              value="{{ tenant.phone or '' }}" required>
     </div>

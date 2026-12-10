@@ -550,7 +550,8 @@ def create_app():
         if current_user.is_master or current_user.is_employee                 or getattr(current_user, 'master_visitante', False):
             return
         tenant = current_user.tenant
-        if tenant and not tenant.profile_complete:
+        from app.routes.completar_cadastro import perfil_ok
+        if tenant and not perfil_ok(tenant):
             return redirect(url_for('completar_cadastro.index'))
 
     @app.after_request

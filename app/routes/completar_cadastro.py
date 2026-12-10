@@ -5,6 +5,22 @@ from app import db
 completar_cadastro_bp = Blueprint('completar_cadastro', __name__)
 
 
+def _digitos(v):
+    return ''.join(c for c in (v or '') if c.isdigit())
+
+
+def perfil_ok(tenant):
+    """Todos os dados obrigatórios preenchidos e telefone com DDD (10-11 dígitos)."""
+    if not tenant.profile_complete:
+        return False
+    if len(_digitos(tenant.phone)) not in (10, 11):
+        return False
+    if len(_digitos(tenant.cep)) != 8:
+        return False
+    return all((x or '').strip() for x in (tenant.street, tenant.number, tenant.neighborhood,
+                                          tenant.city, tenant.state))
+
+
 @completar_cadastro_bp.route('/completar-cadastro', methods=['GET', 'POST'])
 @login_required
 def index():
@@ -27,6 +43,12 @@ def index():
         if not all([tenant.phone, tenant.street, tenant.number,
                     tenant.neighborhood, tenant.city, tenant.state, tenant.cep]):
             flash('Preencha todos os campos obrigatórios.', 'danger')
+            return render_template('completar_cadastro.html', tenant=tenant)
+        if len(_digitos(tenant.phone)) not in (10, 11):
+            flash('Informe um WhatsApp válido com DDD. Ex: (21) 99999-9999.', 'danger')
+            return render_template('completar_cadastro.html', tenant=tenant)
+        if len(_digitos(tenant.cep)) != 8:
+            flash('CEP inválido.', 'danger')
             return render_template('completar_cadastro.html', tenant=tenant)
 
         tenant.profile_complete = True
