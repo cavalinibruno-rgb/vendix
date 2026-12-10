@@ -116,19 +116,9 @@
             <input type="time" name="h_{{ k }}_abre" class="form-control form-control-sm" style="width:120px;" value="{{ h.abre }}">
             <span class="small text-muted">às</span>
             <input type="time" name="h_{{ k }}_fecha" class="form-control form-control-sm" style="width:120px;" value="{{ h.fecha }}">
-            <span class="h2-campos d-flex align-items-center gap-2" style="{{ '' if h.abre2 else 'display:none !important;' }}">
-              <span class="small text-muted">e</span>
-              <input type="time" name="h_{{ k }}_abre2" class="form-control form-control-sm" style="width:120px;" value="{{ h.abre2 }}">
-              <span class="small text-muted">às</span>
-              <input type="time" name="h_{{ k }}_fecha2" class="form-control form-control-sm" style="width:120px;" value="{{ h.fecha2 }}">
-              <button type="button" class="btn btn-sm btn-outline-danger" title="Remover 2º horário"
-                      onclick="const c=this.closest('.h2-campos'); c.querySelectorAll('input').forEach(i=>i.value=''); c.style.setProperty('display','none','important'); c.nextElementSibling.style.display='';"><i class="bi bi-x"></i></button>
-            </span>
-            <button type="button" class="btn btn-sm btn-outline-warning" style="{{ 'display:none;' if h.abre2 }}"
-                    onclick="this.style.display='none'; this.previousElementSibling.style.setProperty('display','flex','important');">+ 2º horário</button>
+            <span class="small text-muted">(desligado = fechado no dia)</span>
           </div>
           {% endfor %}
-          <div class="form-text">Desligado = fechado no dia. Use <b>+ 2º horário</b> para quem abre em dois turnos no mesmo dia (ex.: 00:00 às 05:00 e 16:00 às 23:59). Também pode passar da meia-noite: 16:00 às 05:00.</div>
           <button type="submit" class="btn btn-warning fw-semibold mt-2"><i class="bi bi-floppy me-1"></i>Salvar</button>
         </form>
       </div>

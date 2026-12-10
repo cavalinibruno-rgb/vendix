@@ -6,38 +6,19 @@ DIAS = [('seg', 'Segunda'), ('ter', 'Terça'), ('qua', 'Quarta'), ('qui', 'Quint
 
 
 def horarios(cfg):
-    """{dia: {'aberto', 'abre', 'fecha', 'abre2', 'fecha2'}} para os 7 dias (2º horário opcional)."""
+    """{dia: {'aberto': bool, 'abre': 'HH:MM', 'fecha': 'HH:MM'}} para os 7 dias."""
     h = cfg.get('horarios') or {}
-    out = {}
-    for k, _ in DIAS:
-        v = h.get(k) or {}
-        out[k] = {'aberto': bool(v.get('aberto')), 'abre': v.get('abre') or '', 'fecha': v.get('fecha') or '',
-                  'abre2': v.get('abre2') or '', 'fecha2': v.get('fecha2') or ''}
-    return out
+    return {k: {'aberto': bool((h.get(k) or {}).get('aberto')),
+                'abre': (h.get(k) or {}).get('abre') or '',
+                'fecha': (h.get(k) or {}).get('fecha') or ''} for k, _ in DIAS}
 
 
 def do_form(form):
     out = {}
     for k, _ in DIAS:
         abre, fecha = form.get(f'h_{k}_abre', '')[:5], form.get(f'h_{k}_fecha', '')[:5]
-        abre2, fecha2 = form.get(f'h_{k}_abre2', '')[:5], form.get(f'h_{k}_fecha2', '')[:5]
-        if not (abre2 and fecha2):
-            abre2 = fecha2 = ''
-        if not (abre and fecha) and abre2:          # só o 2º preenchido: vira o 1º
-            abre, fecha, abre2, fecha2 = abre2, fecha2, '', ''
-        out[k] = {'aberto': bool(form.get(f'h_{k}_aberto')) and bool(abre and fecha),
-                  'abre': abre, 'fecha': fecha, 'abre2': abre2, 'fecha2': fecha2}
+        out[k] = {'aberto': bool(form.get(f'h_{k}_aberto')) and bool(abre and fecha), 'abre': abre, 'fecha': fecha}
     return out
-
-
-def texto_dia(v):
-    if not v['aberto']:
-        return 'Fechado'
-    faixas = [(v['abre'], v['fecha'])]
-    if v.get('abre2') and v.get('fecha2'):
-        faixas.append((v['abre2'], v['fecha2']))
-    faixas.sort()
-    return ' e '.join(f'{a} às {f}' for a, f in faixas)
 
 
 def para_link(cfg):
@@ -46,5 +27,9 @@ def para_link(cfg):
     if not any(v['aberto'] for v in h.values()):
         return [], ''
     hoje = DIAS[datetime.now().weekday()][0]
-    lista = [{'dia': nome, 'texto': texto_dia(h[k]), 'hoje': k == hoje} for k, nome in DIAS]
+    lista = []
+    for k, nome in DIAS:
+        v = h[k]
+        txt = f"{v['abre']} às {v['fecha']}" if v['aberto'] else 'Fechado'
+        lista.append({'dia': nome, 'texto': txt, 'hoje': k == hoje})
     return lista, next(x['texto'] for x in lista if x['hoje'])
