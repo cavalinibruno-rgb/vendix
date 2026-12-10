@@ -104,7 +104,7 @@ def copiar_catalogo(origem_id, destino_id):
     origem = Product.query.filter_by(tenant_id=origem_id).all()
     mapa_prod = {}
     for p in origem:
-        novo = Product(tenant_id=destino_id, stock_quantity=0,
+        novo = Product(tenant_id=destino_id, stock_quantity=0, vinculo_id=p.vinculo_id or p.id,
                        type_id=mapa_tipo.get(p.type_id), brand_id=mapa_marca.get(p.brand_id),
                        **{c: getattr(p, c) for c in copiar})
         db.session.add(novo)

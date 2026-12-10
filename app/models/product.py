@@ -58,6 +58,9 @@ class Product(db.Model):
     sort_order     = db.Column(db.Integer, nullable=True)
     pack_parent_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
     pack_qty       = db.Column(db.Integer, nullable=True)  # unidades contidas neste pack
+    # Vínculo entre lojas da mesma empresa: mesmo produto em matriz/filiais compartilha a chave
+    # (chave = vinculo_id or id). Sem FK de propósito: excluir o original não quebra as cópias.
+    vinculo_id     = db.Column(db.Integer, nullable=True, index=True)
 
     # Promoção (categoria nativa) — janela de validade opcional
     promo_starts_at = db.Column(db.DateTime, nullable=True)

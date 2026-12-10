@@ -37,5 +37,6 @@ class TransferenciaItem(db.Model):
     produto_origem_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
     produto_destino_id= db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
     nome              = db.Column(db.String(128), nullable=False)
+    chave             = db.Column(db.Integer, nullable=True)  # vínculo do produto entre lojas (vinculo_id or id)
     qtd_enviada       = db.Column(db.Integer, nullable=False)
     qtd_recebida      = db.Column(db.Integer, nullable=True)

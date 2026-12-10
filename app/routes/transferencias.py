@@ -56,7 +56,7 @@ def _exigir_permissao():
 
 
 def _produtos_transferiveis(tenant_id):
-    combos = {c for (c,) in db.session.query(ComboItem.combo_id).distinct()}
+    combos = _combo_ids()
     prods = (Product.query.filter_by(tenant_id=tenant_id, active=True)
              .filter(Product.pack_parent_id.is_(None))
              .order_by(Product.name).all())
@@ -138,7 +138,8 @@ def nova():
         for pid, q in pedidos.items():
             p = prods[pid]
             p.stock_quantity = (p.stock_quantity or 0) - q
-            tr.itens.append(TransferenciaItem(produto_origem_id=p.id, nome=p.name, qtd_enviada=q))
+            tr.itens.append(TransferenciaItem(produto_origem_id=p.id, nome=p.name, qtd_enviada=q,
+                                              chave=p.vinculo_id or p.id))
             _movimento(tid(), p, 'saida', q, f'Transferência #{tr.id} para {destino.store_name}')
         db.session.commit()
         flash(f'Transferência #{tr.id} enviada. Imprima a notinha e mande junto com a mercadoria.', 'success')
@@ -169,18 +170,51 @@ def nota(tr_id):
                            largura=cfg.get('recibo_largura', '80'))
 
 
+def _combo_ids():
+    return {c for (c,) in db.session.query(ComboItem.combo_id).distinct()}
+
+
+def _eh_simples(p, combos):
+    return p.pack_parent_id is None and p.id not in combos and not (p.combo_grupos or '').strip()
+
+
+def _e_raiz(pid):
+    """Outro produto usa este id como chave de vínculo?"""
+    return Product.query.filter(Product.vinculo_id == pid).first() is not None
+
+
+def _vincular(destino, chave, orig):
+    """Liga o produto do destino ao da origem (achado pelo nome), sem quebrar vínculos existentes."""
+    if not chave or (destino.vinculo_id or destino.id) == chave:
+        return
+    if destino.vinculo_id is None and not _e_raiz(destino.id):
+        destino.vinculo_id = chave
+    elif orig is not None and orig.vinculo_id is None and not _e_raiz(orig.id):
+        orig.vinculo_id = destino.vinculo_id or destino.id
+
+
 def _produto_no_destino(item, destino_id):
-    """Acha o produto equivalente no destino (vínculo anterior ou mesmo nome); senão cria a cópia."""
-    combos = {c for (c,) in db.session.query(ComboItem.combo_id).distinct()}
+    """Produto equivalente no destino: 1) vinculado; 2) mesmo nome (e vincula); 3) cria a cópia vinculada."""
+    combos = _combo_ids()
+    orig = Product.query.get(item.produto_origem_id) if item.produto_origem_id else None
+    chave = item.chave or (orig.vinculo_id or orig.id if orig else None)
+    if chave:
+        vinc = (Product.query.filter(Product.tenant_id == destino_id,
+                                     (Product.vinculo_id == chave) | (Product.id == chave))
+                .order_by(Product.active.desc(), Product.id).all())
+        vinc = [c for c in vinc if _eh_simples(c, combos)]
+        if vinc:
+            vinc[0].active = True
+            return vinc[0]
     candidatos = (Product.query.filter(Product.tenant_id == destino_id, Product.pack_parent_id.is_(None),
                                        db.func.lower(db.func.trim(Product.name)) == item.nome.strip().lower())
                   .order_by(Product.active.desc(), Product.id).all())
-    candidatos = [c for c in candidatos if c.id not in combos and not (c.combo_grupos or '').strip()]
+    candidatos = [c for c in candidatos if _eh_simples(c, combos)]
     if candidatos:
         p = candidatos[0]
         p.active = True   # produto inativo com o mesmo nome volta a aparecer
+        _vincular(p, chave, orig)
         return p
-    orig = Product.query.get(item.produto_origem_id) if item.produto_origem_id else None
     tipo_id = marca_id = None
     if orig and orig.type_id:
         t = ProductType.query.get(orig.type_id)
@@ -204,7 +238,7 @@ def _produto_no_destino(item, destino_id):
                 db.session.flush()
             marca_id = bd.id
     novo = Product(tenant_id=destino_id, name=item.nome, type_id=tipo_id, brand_id=marca_id,
-                   stock_quantity=0)
+                   stock_quantity=0, vinculo_id=chave)
     if orig:
         for campo in ('description', 'sale_price', 'card_price', 'sale_price_event', 'sale_price_cold',
                       'sale_price_cold_card', 'cost_price', 'min_stock', 'image_url', 'image_data',
@@ -286,3 +320,33 @@ def cancelar(tr_id):
     db.session.commit()
     flash(f'Transferência #{tr.id} cancelada. O estoque voltou para esta loja.', 'success')
     return redirect(url_for('transferencias.detalhe', tr_id=tr.id))
+
+
+def vincular_filiais_existentes():
+    """Ligação inicial (idempotente): produtos das filiais sem vínculo ligados ao da matriz de mesmo nome."""
+    filiais = Tenant.query.filter(Tenant.matriz_id.isnot(None)).all()
+    if not filiais:
+        return 0
+    combos = _combo_ids()
+    total = 0
+    por_matriz = {}
+    for f in filiais:
+        if f.matriz_id not in por_matriz:
+            mapa = {}
+            for p in Product.query.filter_by(tenant_id=f.matriz_id).all():
+                if _eh_simples(p, combos):
+                    mapa.setdefault((p.name or '').strip().lower(), []).append(p)
+            por_matriz[f.matriz_id] = {k: v[0] for k, v in mapa.items() if len(v) == 1}
+        mapa = por_matriz[f.matriz_id]
+        if not mapa:
+            continue
+        for p in Product.query.filter_by(tenant_id=f.id, vinculo_id=None).all():
+            if not _eh_simples(p, combos):
+                continue
+            m = mapa.get((p.name or '').strip().lower())
+            if m and not _e_raiz(p.id):
+                p.vinculo_id = m.vinculo_id or m.id
+                total += 1
+    if total:
+        db.session.commit()
+    return total

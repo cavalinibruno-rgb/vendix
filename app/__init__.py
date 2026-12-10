@@ -92,6 +92,8 @@ def _run_migrations(db):
         "ALTER TABLE employees ADD COLUMN IF NOT EXISTS username VARCHAR(64)",
         "ALTER TABLE employees ADD COLUMN IF NOT EXISTS password_hash VARCHAR(256)",
         "ALTER TABLE employees ADD COLUMN IF NOT EXISTS pode_transferir BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE products ADD COLUMN IF NOT EXISTS vinculo_id INTEGER",
+        "CREATE INDEX IF NOT EXISTS ix_products_vinculo_id ON products (vinculo_id)",
         """CREATE TABLE IF NOT EXISTS expenses (
             id SERIAL PRIMARY KEY,
             tenant_id INTEGER REFERENCES tenants(id) NOT NULL,
@@ -689,5 +691,11 @@ def preparar_banco(app):
         from app.models.transferencia import Transferencia  # noqa: F401
         db.create_all()
         _run_migrations(db)
+        try:
+            from app.routes.transferencias import vincular_filiais_existentes
+            vincular_filiais_existentes()
+        except Exception as e:
+            db.session.rollback()
+            app.logger.error(f'[vinculo filiais] {e}')
         from app.seed import seed_master
         seed_master()
