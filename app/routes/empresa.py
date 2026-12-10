@@ -22,6 +22,13 @@ def _matriz_do_dono():
 @empresa_bp.route('/trocar/<int:loja_id>', methods=['POST'])
 @login_required
 def trocar(loja_id):
+    if getattr(current_user, 'master_visitante', False):
+        # Master dentro da loja: troca a loja visitada (matriz <-> filiais da mesma empresa)
+        atual = current_user.tenant
+        destino = Tenant.query.get(loja_id)
+        if destino and destino.id in {l.id for l in atual.lojas_da_empresa()}:
+            session['master_loja'] = destino.id
+        return redirect(url_for('dashboard.index'))
     matriz = _matriz_do_dono()
     if matriz is None:
         return redirect(url_for('dashboard.index'))
