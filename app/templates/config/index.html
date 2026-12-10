@@ -119,6 +119,18 @@
             <span class="small text-muted">(desligado = fechado no dia)</span>
           </div>
           {% endfor %}
+          <button type="button" class="btn btn-sm btn-outline-warning mt-1" onclick="copiarHorario()">
+            <i class="bi bi-copy me-1"></i>Copiar o 1º horário preenchido para todos os dias ligados</button>
+          <script>
+          function copiarHorario() {
+            const dias = ['seg','ter','qua','qui','sex','sab','dom'];
+            const v = n => document.querySelector(`[name="${n}"]`);
+            const base = dias.find(k => v(`h_${k}_abre`).value && v(`h_${k}_fecha`).value);
+            if (!base) { alert('Preencha o horário (abre e fecha) de pelo menos um dia.'); return; }
+            const a = v(`h_${base}_abre`).value, f = v(`h_${base}_fecha`).value;
+            dias.forEach(k => { if (v(`h_${k}_aberto`).checked) { v(`h_${k}_abre`).value = a; v(`h_${k}_fecha`).value = f; } });
+          }
+          </script>
           <div class="form-text">Abre até de madrugada? Coloque o horário passando da meia-noite, ex.: <b>16:00 às 05:00</b>.</div>
           <button type="submit" class="btn btn-warning fw-semibold mt-2"><i class="bi bi-floppy me-1"></i>Salvar</button>
         </form>
