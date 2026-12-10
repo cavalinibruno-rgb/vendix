@@ -83,6 +83,22 @@
             <button type="submit" class="btn btn-warning fw-semibold"><i class="bi bi-floppy me-1"></i>Salvar</button>
           </div>
         </form>
+        <hr>
+        <form method="post" action="{{ url_for('config.impressao_automatica') }}">
+          <label class="form-label fw-semibold">Impressão automática da notinha</label>
+          <div class="form-check form-switch mb-1">
+            <input class="form-check-input" type="checkbox" name="print_auto_pdv" id="printAutoPdv" value="1"
+                   {% if current_user.tenant.print_auto_pdv %}checked{% endif %}>
+            <label class="form-check-label" for="printAutoPdv">Imprimir automaticamente ao finalizar venda no PDV</label>
+          </div>
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" name="print_auto_pedido" id="printAutoPedido" value="1"
+                   {% if current_user.tenant.print_auto_pedido %}checked{% endif %}>
+            <label class="form-check-label" for="printAutoPedido">Imprimir automaticamente ao aceitar pedido online</label>
+          </div>
+          <div class="form-text mb-2">Desligado no PDV: ao finalizar aparece "Venda concluída" com o botão Imprimir notinha. Dá para reimprimir depois em Vendas.</div>
+          <button type="submit" class="btn btn-warning fw-semibold"><i class="bi bi-floppy me-1"></i>Salvar</button>
+        </form>
       </div>
     </div>
   </div>

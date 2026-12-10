@@ -397,6 +397,23 @@
   <form method="post" action="{{ url_for('dashboard.evento_toggle') }}" id="formDesativarEvento" style="display:none;"></form>
 </div>
 {% endif %}
+<!-- Venda concluída (impressão automática desligada) -->
+<div class="modal fade" id="modalVendaConcluida" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content text-center">
+      <div class="modal-body py-4">
+        <i class="bi bi-check-circle-fill text-success" style="font-size:3rem;"></i>
+        <h5 class="fw-bold mt-2 mb-4">Venda concluída</h5>
+        <button class="btn btn-warning fw-semibold w-100 mb-2" onclick="imprimirVendaConcluida()">
+          <i class="bi bi-printer me-1"></i>Imprimir notinha
+        </button>
+        <button class="btn btn-outline-secondary w-100" data-bs-dismiss="modal">
+          <i class="bi bi-cart-plus me-1"></i>Nova venda
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 <!-- Toast de aviso -->
 <div class="position-fixed top-0 start-50 translate-middle-x p-3" style="z-index:9999;">
   <div id="avisoToast" class="toast align-items-center text-bg-danger border-0" role="alert" data-bs-autohide="true" data-bs-delay="3500">
@@ -2066,18 +2083,7 @@ function finalizarVenda() {
     };
     fetch('/vendas/confirmar', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) })
       .then(r=>r.json()).then(async d => {
-        if (d.sale_id) {
-          if (window.electronAPI && window.electronAPI.printRaw) {
-            limparVenda();  // libera o PDV imediatamente, antes de qualquer await
-            const printer   = await getPrinterSelecionada();
-            const escposUrl = `${window.location.origin}/vendas/${d.sale_id}/escpos`;
-            window.electronAPI.printRaw(escposUrl, printer)
-              .then(r => { if (r && !r.ok) alert('Erro na impressão:\n' + r.error); })
-              .catch(e => console.error('[print]', e));
-          } else {
-            window.location.href = `/vendas/${d.sale_id}/comprovante?autoprint=1`;
-          }
-        }
+        if (d.sale_id) { posVenda(d.sale_id); }
         else { aviso('Erro: ' + (d.error || 'desconhecido')); _reativar(); }
       }).catch(()=>{ aviso('Erro ao finalizar venda.'); _reativar(); });
     return;
@@ -2120,22 +2126,36 @@ function finalizarVenda() {
   })
   .then(r => r.json())
   .then(async d => {
-    if (d.sale_id) {
-      const url = `${window.location.origin}/vendas/${d.sale_id}/comprovante`;
-      if (window.electronAPI && window.electronAPI.printRaw) {
-        limparVenda();  // libera o PDV imediatamente, antes de qualquer await
-        const printer   = await getPrinterSelecionada();
-        const escposUrl = `${window.location.origin}/vendas/${d.sale_id}/escpos`;
-        window.electronAPI.printRaw(escposUrl, printer)
-          .then(r => { if (r && !r.ok) alert('Erro na impressão:\n' + r.error); })
-          .catch(e => console.error('[print]', e));
-      } else {
-        window.location.href = url + '?autoprint=1';
-      }
-    }
+    if (d.sale_id) { posVenda(d.sale_id); }
     else { aviso('Erro: ' + (d.error || 'desconhecido')); _reativar(); }
   })
   .catch(() => { aviso('Erro de comunicação ao finalizar venda.'); _reativar(); });
+}
+
+// ── Depois da venda: imprime sozinho ou pergunta (Configurações → Impressão automática) ──
+const PRINT_AUTO = {{ 'true' if current_user.tenant.print_auto_pdv else 'false' }};
+async function imprimirVenda(saleId) {
+  const printer   = await getPrinterSelecionada();
+  const escposUrl = `${window.location.origin}/vendas/${saleId}/escpos`;
+  window.electronAPI.printRaw(escposUrl, printer)
+    .then(r => { if (r && !r.ok) alert('Erro na impressão:\n' + r.error); })
+    .catch(e => console.error('[print]', e));
+}
+function posVenda(saleId) {
+  const url = `${window.location.origin}/vendas/${saleId}/comprovante`;
+  if (window.electronAPI && window.electronAPI.printRaw) {
+    limparVenda();  // libera o PDV imediatamente, antes de qualquer await
+    if (PRINT_AUTO) { imprimirVenda(saleId); return; }
+    _vendaConcluidaId = saleId;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVendaConcluida')).show();
+  } else {
+    window.location.href = url + (PRINT_AUTO ? '?autoprint=1' : '');
+  }
+}
+let _vendaConcluidaId = null;
+function imprimirVendaConcluida() {
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalVendaConcluida')).hide();
+  if (_vendaConcluidaId) imprimirVenda(_vendaConcluidaId);
 }
 
 // ── Reset PDV após venda (Electron) ───────────────────

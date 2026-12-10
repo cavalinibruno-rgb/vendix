@@ -64,6 +64,19 @@ def recibo_largura():
     return redirect(url_for('config.index'))
 
 
+@config_bp.route('/impressao-automatica', methods=['POST'])
+@login_required
+def impressao_automatica():
+    tenant = current_user.tenant
+    cfg = tenant.get_settings()
+    cfg['print_auto_pdv'] = bool(request.form.get('print_auto_pdv'))
+    cfg['print_auto_pedido'] = bool(request.form.get('print_auto_pedido'))
+    tenant.save_settings(cfg)
+    db.session.commit()
+    flash('Impressão automática salva.', 'success')
+    return redirect(url_for('config.index'))
+
+
 @config_bp.route('/lanchonete', methods=['POST'])
 @login_required
 def lanchonete_settings():

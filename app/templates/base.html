@@ -814,6 +814,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // ── Modal de novo pedido online ───────────────────────────────────────
+  const PRINT_AUTO_PEDIDO = {{ 'true' if current_user.tenant and current_user.tenant.print_auto_pedido else 'false' }};
   const PGTO_LABELS = {'entrega_dinheiro':'💵 Dinheiro na entrega','entrega_cartao':'💳 Cartão na entrega','entrega_pix':'📱 Pix na entrega'};
 
   function showPedidoModal(d) {
@@ -843,7 +844,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (d.ok) {
           stopAlarm();
           bootstrap.Modal.getInstance(document.getElementById('modalNovoPedido')).hide();
-          if (d.sale_id) {
+          if (d.sale_id && PRINT_AUTO_PEDIDO) {
             if (window.electronAPI && window.electronAPI.printRaw) {
               const printer = localStorage.getItem('vendix_printer');
               if (printer) {

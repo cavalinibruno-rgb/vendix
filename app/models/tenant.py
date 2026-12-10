@@ -112,6 +112,16 @@ class Tenant(db.Model):
         return bool(self.get_settings().get('visual_novo'))
 
     @property
+    def print_auto_pdv(self):
+        """Imprime a notinha sozinho ao finalizar venda no PDV (padrão: sim)."""
+        return self.get_settings().get('print_auto_pdv', True) is not False
+
+    @property
+    def print_auto_pedido(self):
+        """Imprime a notinha sozinho ao aceitar pedido online (padrão: sim)."""
+        return self.get_settings().get('print_auto_pedido', True) is not False
+
+    @property
     def recibo_cols(self):
         """Colunas do comprovante térmico conforme a largura do papel (58/80mm)."""
         larg = str(self.get_settings().get('recibo_largura', '80'))
