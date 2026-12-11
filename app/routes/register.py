@@ -95,6 +95,7 @@ def _criar_conta(pending, preapproval_id=None):
         payment_id=pending.payment_id,
         paid_at=datetime.now(),
         profile_complete=False,
+        phone=pending.phone,
         settings='{"origem": "site"}',
     )
     db.session.add(tenant)
@@ -180,6 +181,16 @@ def form():
     return render_template('register/assinar.html', plano=plano)
 
 
+def _whatsapp(valor):
+    """WhatsApp com DDD (10-11 dígitos) formatado; None se inválido."""
+    d = ''.join(ch for ch in (valor or '') if ch.isdigit())
+    if d.startswith('55') and len(d) in (12, 13):
+        d = d[2:]
+    if len(d) not in (10, 11):
+        return None
+    return f'({d[:2]}) {d[2:-4]}-{d[-4:]}'
+
+
 @register_bp.route('/teste', methods=['POST'])
 @csrf.exempt
 @limiter.limit("3 per minute; 10 per hour")
@@ -190,8 +201,11 @@ def teste():
     store_name = request.form.get('store_name', '').strip()
     email      = request.form.get('email', '').strip().lower()
     senha      = request.form.get('senha', '').strip()
+    whatsapp   = _whatsapp(request.form.get('whatsapp'))
     if not store_name or not email or len(senha) < 8 or '@' not in email:
         return jsonify({'error': 'Preencha todos os campos. Senha mínima: 8 caracteres.'}), 400
+    if not whatsapp:
+        return jsonify({'error': 'Informe o WhatsApp com DDD (ex.: 11 99999-9999).'}), 400
     if Tenant.query.filter_by(email=email).first():
         return jsonify({'error': 'E-mail já cadastrado. Acesse o sistema para entrar.'}), 400
     tenant = Tenant(
@@ -199,6 +213,7 @@ def teste():
         plan='trial', status='active',
         expires_at=datetime.now() + timedelta(days=DIAS_TESTE),
         profile_complete=False,
+        phone=whatsapp,
         settings='{"origem": "site"}',
     )
     db.session.add(tenant)
@@ -224,9 +239,12 @@ def checkout():
     email      = request.form.get('email', '').strip().lower()
     senha      = request.form.get('senha', '').strip()
     plano      = request.form.get('plano', 'mensal')
+    whatsapp   = _whatsapp(request.form.get('whatsapp'))
 
     if not store_name or not email or len(senha) < 8:
         return jsonify({'error': 'Preencha todos os campos. Senha mínima: 8 caracteres.'}), 400
+    if not whatsapp:
+        return jsonify({'error': 'Informe o WhatsApp com DDD (ex.: 11 99999-9999).'}), 400
     if plano not in PLANOS:
         return jsonify({'error': 'Plano inválido.'}), 400
     if Tenant.query.filter_by(email=email).first():
@@ -247,6 +265,7 @@ def checkout():
         email         = email,
         password_hash = generate_password_hash(senha),
         plano         = plano,
+        phone         = whatsapp,
     )
     db.session.add(pending)
     db.session.flush()

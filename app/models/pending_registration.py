@@ -9,6 +9,7 @@ class PendingRegistration(db.Model):
     email         = db.Column(db.String(128), nullable=False)
     password_hash = db.Column(db.String(256), nullable=False)
     plano         = db.Column(db.String(16), nullable=False)  # mensal | anual
+    phone         = db.Column(db.String(32))                   # WhatsApp com DDD
     preference_id = db.Column(db.String(128))
     payment_id    = db.Column(db.String(128))
     status        = db.Column(db.String(16), default='pending')  # pending | created | failed

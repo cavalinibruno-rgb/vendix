@@ -93,6 +93,7 @@ def _run_migrations(db):
         "ALTER TABLE employees ADD COLUMN IF NOT EXISTS password_hash VARCHAR(256)",
         "ALTER TABLE employees ADD COLUMN IF NOT EXISTS pode_transferir BOOLEAN DEFAULT FALSE",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS vinculo_id INTEGER",
+        "ALTER TABLE pending_registrations ADD COLUMN IF NOT EXISTS phone VARCHAR(32)",
         "CREATE INDEX IF NOT EXISTS ix_products_vinculo_id ON products (vinculo_id)",
         """CREATE TABLE IF NOT EXISTS expenses (
             id SERIAL PRIMARY KEY,

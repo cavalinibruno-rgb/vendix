@@ -118,6 +118,10 @@
     <input type="email" id="email" class="form-control" placeholder="seu@email.com" autocomplete="email">
   </div>
   <div class="mb-3">
+    <label class="form-label">WhatsApp com DDD</label>
+    <input type="tel" id="whatsapp" class="form-control" placeholder="(11) 99999-9999" autocomplete="tel" inputmode="tel" maxlength="16">
+  </div>
+  <div class="mb-3">
     <label class="form-label">Senha <span style="color:#666;font-weight:400;">(mín. 8 caracteres)</span></label>
     <input type="password" id="senha" class="form-control" placeholder="••••••••" autocomplete="new-password">
   </div>
@@ -197,13 +201,15 @@ async function comecarTeste() {
   const email = document.getElementById('email').value.trim();
   const senha = document.getElementById('senha').value;
   const senhaConfirm = document.getElementById('senhaConfirm').value;
-  if (!store_name || !email || !senha || !senhaConfirm) { err.textContent = 'Preencha todos os campos.'; err.style.display = 'block'; return; }
+  const whatsapp = document.getElementById('whatsapp').value.replace(/\D/g, '');
+  if (!store_name || !email || !whatsapp || !senha || !senhaConfirm) { err.textContent = 'Preencha todos os campos.'; err.style.display = 'block'; return; }
+  if (whatsapp.length < 10 || whatsapp.length > 11) { err.textContent = 'Informe o WhatsApp com DDD (ex.: 11 99999-9999).'; err.style.display = 'block'; return; }
   if (senha.length < 8) { err.textContent = 'A senha precisa ter pelo menos 8 caracteres.'; err.style.display = 'block'; return; }
   if (senha !== senhaConfirm) { err.textContent = 'As senhas não coincidem.'; err.style.display = 'block'; return; }
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Criando sua conta...';
   const form = new FormData();
-  form.append('store_name', store_name); form.append('email', email); form.append('senha', senha);
+  form.append('store_name', store_name); form.append('email', email); form.append('senha', senha); form.append('whatsapp', whatsapp);
   try {
     const r = await fetch('/assinar/teste', { method: 'POST', body: form });
     const d = await r.json();
@@ -235,8 +241,14 @@ async function irParaPagamento() {
   const senhaConfirm  = document.getElementById('senhaConfirm').value;
   const plano         = document.getElementById('planoInput').value;
 
-  if (!store_name || !email || !senha || !senhaConfirm) {
+  const whatsapp      = document.getElementById('whatsapp').value.replace(/\D/g, '');
+  if (!store_name || !email || !whatsapp || !senha || !senhaConfirm) {
     err.textContent = 'Preencha todos os campos.';
+    err.style.display = 'block';
+    return;
+  }
+  if (whatsapp.length < 10 || whatsapp.length > 11) {
+    err.textContent = 'Informe o WhatsApp com DDD (ex.: 11 99999-9999).';
     err.style.display = 'block';
     return;
   }
@@ -256,6 +268,7 @@ async function irParaPagamento() {
   form.append('store_name', store_name);
   form.append('email', email);
   form.append('senha', senha);
+  form.append('whatsapp', whatsapp);
   form.append('plano', plano);
 
   try {
