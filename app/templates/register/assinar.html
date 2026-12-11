@@ -196,8 +196,7 @@ function mostrarPlanos() {
 function mascararZap(v) {
   const d = v.replace(/\D/g, '').slice(0, 11);
   if (d.length <= 2) return d.length ? '(' + d : '';
-  if (d.length <= 6) return `(${d.slice(0,2)}) ${d.slice(2)}`;
-  if (d.length <= 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
+  if (d.length <= 7) return `(${d.slice(0,2)}) ${d.slice(2)}`;
   return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;
 }
 document.getElementById('whatsapp').addEventListener('input', function() { this.value = mascararZap(this.value); });
@@ -212,7 +211,7 @@ async function comecarTeste() {
   const senhaConfirm = document.getElementById('senhaConfirm').value;
   const whatsapp = document.getElementById('whatsapp').value.replace(/\D/g, '');
   if (!store_name || !email || !whatsapp || !senha || !senhaConfirm) { err.textContent = 'Preencha todos os campos.'; err.style.display = 'block'; return; }
-  if (whatsapp.length < 10 || whatsapp.length > 11) { err.textContent = 'Informe o WhatsApp com DDD (ex.: 11 99999-9999).'; err.style.display = 'block'; return; }
+  if (whatsapp.length !== 11 || whatsapp[2] !== '9') { err.textContent = 'Informe o WhatsApp com DDD e 9 dígitos (ex.: (11) 99999-9999).'; err.style.display = 'block'; return; }
   if (senha.length < 8) { err.textContent = 'A senha precisa ter pelo menos 8 caracteres.'; err.style.display = 'block'; return; }
   if (senha !== senhaConfirm) { err.textContent = 'As senhas não coincidem.'; err.style.display = 'block'; return; }
   btn.disabled = true;
@@ -256,8 +255,8 @@ async function irParaPagamento() {
     err.style.display = 'block';
     return;
   }
-  if (whatsapp.length < 10 || whatsapp.length > 11) {
-    err.textContent = 'Informe o WhatsApp com DDD (ex.: 11 99999-9999).';
+  if (whatsapp.length !== 11 || whatsapp[2] !== '9') {
+    err.textContent = 'Informe o WhatsApp com DDD e 9 dígitos (ex.: (11) 99999-9999).';
     err.style.display = 'block';
     return;
   }

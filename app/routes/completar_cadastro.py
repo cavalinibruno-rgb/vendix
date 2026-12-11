@@ -9,6 +9,12 @@ def _digitos(v):
     return ''.join(c for c in (v or '') if c.isdigit())
 
 
+def celular_ok(v):
+    """Celular com DDD: 11 dígitos, começando com 9 depois do DDD."""
+    d = _digitos(v)
+    return len(d) == 11 and d[2] == '9' and d[0] != '0'
+
+
 def perfil_ok(tenant):
     """Todos os dados obrigatórios preenchidos e telefone com DDD (10-11 dígitos)."""
     if not tenant.profile_complete:
@@ -44,8 +50,8 @@ def index():
                     tenant.neighborhood, tenant.city, tenant.state, tenant.cep]):
             flash('Preencha todos os campos obrigatórios.', 'danger')
             return render_template('completar_cadastro.html', tenant=tenant)
-        if len(_digitos(tenant.phone)) not in (10, 11):
-            flash('Informe um WhatsApp válido com DDD. Ex: (21) 99999-9999.', 'danger')
+        if not celular_ok(tenant.phone):
+            flash('Informe o WhatsApp com DDD e 9 dígitos. Ex: (21) 99999-9999.', 'danger')
             return render_template('completar_cadastro.html', tenant=tenant)
         if len(_digitos(tenant.cep)) != 8:
             flash('CEP inválido.', 'danger')

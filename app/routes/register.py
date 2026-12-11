@@ -186,7 +186,7 @@ def _whatsapp(valor):
     d = ''.join(ch for ch in (valor or '') if ch.isdigit())
     if d.startswith('55') and len(d) in (12, 13):
         d = d[2:]
-    if len(d) not in (10, 11):
+    if len(d) != 11 or d[2] != '9' or d[0] == '0':   # celular: DDD + 9 dígitos
         return None
     return f'({d[:2]}) {d[2:-4]}-{d[-4:]}'
 
@@ -205,7 +205,7 @@ def teste():
     if not store_name or not email or len(senha) < 8 or '@' not in email:
         return jsonify({'error': 'Preencha todos os campos. Senha mínima: 8 caracteres.'}), 400
     if not whatsapp:
-        return jsonify({'error': 'Informe o WhatsApp com DDD (ex.: 11 99999-9999).'}), 400
+        return jsonify({'error': 'Informe o WhatsApp com DDD e 9 dígitos (ex.: (11) 99999-9999).'}), 400
     if Tenant.query.filter_by(email=email).first():
         return jsonify({'error': 'E-mail já cadastrado. Acesse o sistema para entrar.'}), 400
     tenant = Tenant(
@@ -244,7 +244,7 @@ def checkout():
     if not store_name or not email or len(senha) < 8:
         return jsonify({'error': 'Preencha todos os campos. Senha mínima: 8 caracteres.'}), 400
     if not whatsapp:
-        return jsonify({'error': 'Informe o WhatsApp com DDD (ex.: 11 99999-9999).'}), 400
+        return jsonify({'error': 'Informe o WhatsApp com DDD e 9 dígitos (ex.: (11) 99999-9999).'}), 400
     if plano not in PLANOS:
         return jsonify({'error': 'Plano inválido.'}), 400
     if Tenant.query.filter_by(email=email).first():
