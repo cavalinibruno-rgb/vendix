@@ -50,34 +50,35 @@
     {% endfor %}
   {% endwith %}
 
+  <p class="small mb-3" style="color:#aaa;"><span class="text-danger">*</span> Todos os campos são obrigatórios.</p>
   <form method="POST" action="/completar-cadastro">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
     <div class="mb-3">
       <label class="form-label">WhatsApp com DDD <span class="text-danger">*</span></label>
-      <input type="tel" name="phone" class="form-control" placeholder="(21) 99999-9999"
+      <input type="tel" name="phone" class="form-control" placeholder="(21) 99999-9999" maxlength="15" inputmode="tel"
              value="{{ tenant.phone or '' }}" required>
     </div>
 
     <hr class="divider">
-    <div class="text-muted small mb-3" style="font-size:.8rem;letter-spacing:.05em;text-transform:uppercase;">
+    <div class="small mb-3" style="font-size:.8rem;letter-spacing:.05em;text-transform:uppercase;color:#c9a84c;font-weight:700;">
       <i class="bi bi-geo-alt me-1"></i>Endereço da loja
     </div>
 
     <div class="mb-3">
-      <label class="form-label">CEP</label>
+      <label class="form-label">CEP <span class="text-danger">*</span></label>
       <input type="text" name="cep" id="cep" class="form-control" placeholder="00000-000"
              value="{{ tenant.cep or '' }}" maxlength="9" required oninput="buscarCep(this.value)">
     </div>
 
     <div class="row g-2 mb-3">
       <div class="col-9">
-        <label class="form-label">Rua / Avenida</label>
+        <label class="form-label">Rua / Avenida <span class="text-danger">*</span></label>
         <input type="text" name="street" id="street" class="form-control" placeholder="Ex: Rua das Flores"
                value="{{ tenant.street or '' }}" required>
       </div>
       <div class="col-3">
-        <label class="form-label">Número</label>
+        <label class="form-label">Número <span class="text-danger">*</span></label>
         <input type="text" name="number" class="form-control" placeholder="123"
                value="{{ tenant.number or '' }}" required>
       </div>
@@ -85,19 +86,19 @@
 
     <div class="row g-2 mb-3">
       <div class="col-6">
-        <label class="form-label">Bairro</label>
+        <label class="form-label">Bairro <span class="text-danger">*</span></label>
         <input type="text" name="neighborhood" id="neighborhood" class="form-control" placeholder="Centro"
                value="{{ tenant.neighborhood or '' }}" required>
       </div>
       <div class="col-6">
-        <label class="form-label">Cidade</label>
+        <label class="form-label">Cidade <span class="text-danger">*</span></label>
         <input type="text" name="city" id="city" class="form-control" placeholder="Rio de Janeiro"
                value="{{ tenant.city or '' }}" required>
       </div>
     </div>
 
     <div class="mb-4">
-      <label class="form-label">Estado</label>
+      <label class="form-label">Estado <span class="text-danger">*</span></label>
       <select name="state" id="state" class="form-select" required>
         <option value="">Selecione...</option>
         {% for uf in ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'] %}
@@ -118,6 +119,16 @@ function mascararCep(v) {
   if (v.length > 5) v = v.slice(0,5) + '-' + v.slice(5,8);
   return v;
 }
+function mascararZap(v) {
+  const d = v.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d.length ? '(' + d : '';
+  if (d.length <= 6) return `(${d.slice(0,2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
+  return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;
+}
+const _zap = document.querySelector('[name=phone]');
+_zap.value = mascararZap(_zap.value);
+_zap.addEventListener('input', function() { this.value = mascararZap(this.value); });
 document.getElementById('cep').addEventListener('input', function() {
   this.value = mascararCep(this.value);
 });

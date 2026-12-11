@@ -119,7 +119,7 @@
   </div>
   <div class="mb-3">
     <label class="form-label">WhatsApp com DDD</label>
-    <input type="tel" id="whatsapp" class="form-control" placeholder="(11) 99999-9999" autocomplete="tel" inputmode="tel" maxlength="16">
+    <input type="tel" id="whatsapp" class="form-control" placeholder="(11) 99999-9999" autocomplete="tel" inputmode="tel" maxlength="15">
   </div>
   <div class="mb-3">
     <label class="form-label">Senha <span style="color:#666;font-weight:400;">(mín. 8 caracteres)</span></label>
@@ -192,6 +192,15 @@ function mostrarPlanos() {
   document.querySelector('.card-form .sub').textContent = 'Escolha o plano e preencha os dados.';
 }
 {% if request.args.get('plano') %}document.addEventListener('DOMContentLoaded', mostrarPlanos);{% endif %}
+
+function mascararZap(v) {
+  const d = v.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d.length ? '(' + d : '';
+  if (d.length <= 6) return `(${d.slice(0,2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
+  return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;
+}
+document.getElementById('whatsapp').addEventListener('input', function() { this.value = mascararZap(this.value); });
 
 async function comecarTeste() {
   const btn = document.getElementById('btnTeste');
