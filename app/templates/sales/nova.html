@@ -2229,6 +2229,17 @@ function _internetVoltou(perguntar) {
 }
 if (SESSAO_OFF) {
   (async () => {
+    // Vendas que ficaram na fila quando a internet caiu com a tela aberta: passam para o
+    // registro do programa (mesmo caixa e hora), para aparecerem no caixa e subirem na ordem certa
+    const fila = lerFila();
+    if (fila.length) {
+      for (const v of fila) {
+        const venda = Object.assign({}, v); delete venda._total; delete venda._erro;
+        await window.vendixOffline.venda(venda, v._total, _formasDaVenda(v, v._total),
+                                         { caixa_ref: String(v.caixa_id), em: v.offline_at });
+      }
+      localStorage.setItem(FILA_KEY, '[]');
+    }
     const st = await window.vendixOffline.estado();
     if (!st || !st.caixa) { window.vendixOffline.ir(st ? 'caixa' : 'sair'); return; }
     const bar = document.createElement('div');
@@ -2266,7 +2277,10 @@ function enviarVenda(payload, ms) {
 }
 
 function _formasDaVenda(payload, total) {
-  const base = m => String(m || '').replace(/^entrega_/, '');
+  // mesmas categorias da conferência de caixa do servidor
+  const CAT = { dinheiro: 'dinheiro', cartao_credito: 'credito', cartao: 'credito', cartao_debito: 'debito', pix: 'pix',
+                conta: 'conta', funcionario: 'funcionario' };
+  const base = m => { const k = String(m || '').replace(/^entrega_/, ''); return CAT[k] || k; };
   const ent = (payload.payment_entries || []).filter(e => Number(e.amount) > 0);
   if (ent.length) return ent.map(e => ({ method: base(e.method), amount: Number(e.amount) }));
   return [{ method: base(payload.payment_method), amount: total }];

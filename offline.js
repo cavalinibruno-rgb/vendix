@@ -104,14 +104,16 @@ function instalar(win, BASE) {
     return { ok: true };
   });
 
-  ipcMain.handle('offline-venda', (_e, venda, total, formas) => {
+  // extra (opcional): { caixa_ref, em } — venda que já estava na fila da tela de venda (internet caiu com ela aberta)
+  ipcMain.handle('offline-venda', (_e, venda, total, formas, extra) => {
     if (!sessao) return { ok: false, erro: 'Entre novamente.' };
     const d = ler();
     const c = caixaDe(d, sessao.chave);
-    if (!c) return { ok: false, erro: 'Caixa fechado. Abra o caixa para vender.' };
+    const ref = extra && extra.caixa_ref ? String(extra.caixa_ref) : (c && c.ref);
+    if (!ref) return { ok: false, erro: 'Caixa fechado. Abra o caixa para vender.' };
     const uuid = (venda && venda.client_uuid) || novoId();
     if (eventosDe(d, sessao.chave).some(e => e.uuid === uuid)) return { ok: true, repetida: true };
-    registrar(d, sessao.chave, { tipo: 'venda', uuid, caixa_ref: c.ref, em: agoraIso(), venda, total, formas });
+    registrar(d, sessao.chave, { tipo: 'venda', uuid, caixa_ref: ref, em: (extra && extra.em) || agoraIso(), venda, total, formas });
     gravar(d);
     return { ok: true };
   });

@@ -22,7 +22,7 @@
 </div>
 {% endif %}
 
-<form method="post">
+<form method="post" id="formFecharCaixa">
   <div class="row g-4">
 
     <!-- Coluna esquerda: campos de fechamento -->
@@ -204,5 +204,34 @@ campos.forEach((campo, i) => {
     }
   });
 });
+</script>
+<script>
+// Não fecha o caixa com vendas feitas sem internet ainda não enviadas (o resultado ficaria errado)
+(function () {
+  const f = document.getElementById('formFecharCaixa');
+  if (!f) return;
+  let liberado = false;
+  f.addEventListener('submit', async e => {
+    if (liberado || !window.vendixSincronizar) return;
+    e.preventDefault();
+    const btn = f.querySelector('[type=submit]');
+    if (btn) btn.disabled = true;
+    const r = await window.vendixSincronizar();
+    if (r && r.faltam > 0) {
+      if (btn) btn.disabled = false;
+      alert('Há ' + r.faltam + ' registro(s) feitos sem internet que ainda não foram enviados.\n' +
+            'Verifique a internet e tente fechar de novo. (O caixa só fecha certo com tudo enviado.)');
+      return;
+    }
+    // o envio mudou os valores do sistema: recarrega a conferência antes de fechar
+    if (r && r.enviou) { location.reload(); return; }
+    liberado = true;
+    HTMLFormElement.prototype.submit.call(f);
+  });
+  // ao abrir a tela: se algo feito sem internet acabou de ser enviado, mostra os valores atualizados
+  document.addEventListener('DOMContentLoaded', () => {
+    if (window.vendixSync) window.vendixSync.then(r => { if (r && r.enviou) location.reload(); });
+  });
+})();
 </script>
 {% endblock %}
