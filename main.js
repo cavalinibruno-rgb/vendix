@@ -5,7 +5,8 @@ const fs   = require('fs');
 const { execSync, execFile } = require('child_process');
 const { autoUpdater } = require('electron-updater');
 
-const VENDIX_URL = 'https://vendix-production-5c8b.up.railway.app';
+const VENDIX_URL = process.env.VENDIX_URL || 'https://vendix-production-5c8b.up.railway.app';
+const offline = require('./offline');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -29,6 +30,7 @@ function createWindow() {
     win.loadURL(VENDIX_URL + '/login');
   });
   win.once('ready-to-show', () => win.show());
+  offline.instalar(win, VENDIX_URL);
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);

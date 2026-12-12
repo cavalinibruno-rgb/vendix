@@ -24,7 +24,13 @@ function daCopia(c) {
 function guardar(chave, resp) {
   if (resp && resp.ok && !resp.redirected && (resp.type === 'basic' || resp.type === 'cors')) {
     const copia = resp.clone();
-    caches.open(CACHE).then(c => c.put(chave, copia));
+    const usuario = resp.headers.get('X-Vendix-Usuario');
+    const copiaUsuario = usuario && chave.startsWith(PDV) ? resp.clone() : null;
+    caches.open(CACHE).then(c => {
+      // ?u=X só guarda a tela se ela for mesmo do usuário X
+      if (!chave.startsWith(PDV + '?u=') || chave === PDV + '?u=' + usuario) c.put(chave, copia);
+      if (copiaUsuario) c.put(PDV + '?u=' + usuario, copiaUsuario);   // tela de venda deste usuário
+    });
   }
   return resp;
 }
@@ -55,7 +61,11 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
 
   if (req.mode === 'navigate') {
-    if (url.pathname === PDV) event.respondWith(redePrimeiro(req, PDV, 3000));
+    if (url.pathname === PDV) {
+      // ?u=<loja_usuario>: o programa abrindo sem internet a tela de venda de um usuário
+      const u = url.searchParams.get('u');
+      event.respondWith(redePrimeiro(req, u ? PDV + '?u=' + u : PDV, 3000));
+    }
     return;
   }
   if (url.origin === self.location.origin && DADOS.includes(url.pathname)) {

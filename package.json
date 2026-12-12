@@ -41,6 +41,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "offline.js",
       "assets/**",
       "node_modules/**"
     ]

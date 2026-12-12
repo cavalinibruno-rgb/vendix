@@ -176,9 +176,13 @@ def nova():
     _cfg = tenant.get_settings() if tenant else {}
     evento_visivel = _cfg.get('modo_evento_visivel', False)
     acrescimo_cartao = _cfg.get('acrescimo_cartao', 0) or 0
-    return render_template('sales/nova.html', caixa_id=_caixa_aberto().id, event_mode=event_mode, evento_visivel=evento_visivel,
+    from flask import make_response
+    resp = make_response(render_template('sales/nova.html', caixa_id=_caixa_aberto().id, event_mode=event_mode, evento_visivel=evento_visivel,
                            acrescimo_cartao=acrescimo_cartao,
-                           acrescimo_tipo=_cfg.get('acrescimo_tipo', 'fixo'))
+                           acrescimo_tipo=_cfg.get('acrescimo_tipo', 'fixo')))
+    # Programa Vendix guarda a tela de venda de cada usuário (login sem internet)
+    resp.headers['X-Vendix-Usuario'] = f'{current_user.tenant_id}_{current_user.id}'
+    return resp
 
 @sales_bp.route('/confirmar', methods=['POST'])
 @login_required

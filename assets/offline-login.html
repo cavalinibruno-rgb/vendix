@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Vendix</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: linear-gradient(135deg, #1a1a2e, #2d2d4e);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      font-family: 'Segoe UI', sans-serif; color: #fff;
+    }
+    .card { width: 380px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
+            border-radius: 16px; padding: 32px 28px; }
+    .brand { font-size: 2.4rem; font-weight: 800; letter-spacing: 2px; text-align: center; }
+    .brand span { color: #c9a84c; }
+    .selo { margin: 10px auto 22px; width: max-content; background: #6c757d; color: #fff; font-size: .85rem;
+            padding: 4px 12px; border-radius: 20px; }
+    .info { font-size: .85rem; color: #c3cad3; margin-bottom: 18px; line-height: 1.4; text-align: center; }
+    label { display: block; font-size: .85rem; color: #c3cad3; margin: 12px 0 4px; }
+    input { width: 100%; padding: 11px 12px; border-radius: 8px; border: 1px solid #4a4a6a;
+            background: #12122a; color: #fff; font-size: 1rem; outline: none; }
+    input:focus { border-color: #c9a84c; }
+    button { width: 100%; padding: 12px; border: 0; border-radius: 8px; font-size: 1rem; font-weight: 700;
+             cursor: pointer; margin-top: 18px; }
+    .entrar { background: #c9a84c; color: #1a1a2e; }
+    .entrar:disabled { opacity: .6; cursor: wait; }
+    .online { background: transparent; color: #c9a84c; border: 1px solid #c9a84c; margin-top: 10px; }
+    .erro { display: none; margin-top: 14px; background: rgba(220,53,69,.18); border: 1px solid #dc3545;
+            color: #ffb3bb; padding: 9px 12px; border-radius: 8px; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <form class="card" id="f" autocomplete="off">
+    <div class="brand">Vend<span>ix</span></div>
+    <div class="selo">&#x26A0; Sem internet</div>
+    <div class="info" id="info">Entre com o mesmo e-mail (ou usuário) e senha de sempre.<br>
+      Só funciona para quem já entrou com internet neste computador.</div>
+    <label for="login">E-mail ou usuário</label>
+    <input id="login" required autofocus>
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" required>
+    <button class="entrar" id="btn" type="submit">Entrar sem internet</button>
+    <button class="online" id="online" type="button">Tentar com internet</button>
+    <div class="erro" id="erro"></div>
+  </form>
+  <script>
+    const erro = document.getElementById('erro');
+    const mostrar = m => { erro.textContent = m; erro.style.display = m ? 'block' : 'none'; };
+    const msg = new URLSearchParams(location.search).get('msg');
+    if (msg) mostrar(msg);
+    document.getElementById('f').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = document.getElementById('btn');
+      btn.disabled = true; mostrar('');
+      const r = await window.vendixOffline.entrar(
+        document.getElementById('login').value, document.getElementById('senha').value);
+      if (!r || !r.ok) { mostrar((r && r.erro) || 'Não foi possível entrar.'); btn.disabled = false; }
+    });
+    document.getElementById('online').onclick = () => window.vendixOffline.tentarOnline();
+  </script>
+</body>
+</html>
