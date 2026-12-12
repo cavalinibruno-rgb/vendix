@@ -932,7 +932,7 @@ let prodModalAtual = null;
 // ── Inicialização ──────────────────────────────────────
 fetch('/clientes/bairros/api').then(r => r.json()).then(d => { bairros = d; preencherBairros(); }).catch(()=>{});
 
-fetch('/produtos/api/todos').then(r => r.json()).then(lista => {
+fetch('/produtos/api/todos').then(r => { _marcarRede(r); return r.json(); }).then(lista => {
   aplicarFilaNoEstoque(lista);
   todosProds = lista;
   lista.forEach(p => { produtosCache[String(p.id)] = p; });
@@ -1136,7 +1136,7 @@ function clicarProduto(p) {
   abrirModalProd(p);
 }
 function recarregarProdutos() {               // atualiza o estoque mostrado após cada venda
-  fetch('/produtos/api/todos').then(r => r.json()).then(lista => {
+  fetch('/produtos/api/todos').then(r => { _marcarRede(r); return r.json(); }).then(lista => {
     aplicarFilaNoEstoque(lista);
     todosProds = lista; produtosCache = {};
     lista.forEach(p => { produtosCache[String(p.id)] = p; });
@@ -2181,6 +2181,29 @@ function _horaLocalIso() {
 }
 
 // POST da venda. Falha de rede, demora ou servidor fora do ar → {offline:true}
+// ── Sem internet, o menu não sai da tela de venda (as outras telas não abrem offline) ──
+let _semInternet = false;
+function _marcarRede(r) { _semInternet = !!(r && r.headers && r.headers.get('X-Vendix-Copia')); }
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href]');
+  if (!a || e.defaultPrevented) return;
+  const href = a.getAttribute('href') || '';
+  if (!href || href.startsWith('#') || href.startsWith('javascript:') || a.target === '_blank') return;
+  let u; try { u = new URL(a.href, location.href); } catch (_) { return; }
+  if (u.origin !== location.origin || u.pathname === location.pathname) return;
+  if (navigator.onLine === false || _semInternet) {
+    e.preventDefault(); e.stopPropagation();
+    const bloquear = () => aviso('Sem internet: só a tela de venda funciona agora. As outras telas voltam quando a internet voltar.');
+    if (navigator.onLine === false) { bloquear(); return; }
+    // pode ser que a internet já tenha voltado: testa rápido (até 2,5s)
+    const c = window.AbortController ? new AbortController() : null;
+    const t = c ? setTimeout(() => c.abort(), 2500) : null;
+    fetch('/sw-pdv.js', { cache: 'no-store', signal: c ? c.signal : undefined })
+      .then(r => { if (t) clearTimeout(t); if (r.ok) { _semInternet = false; location.href = u.href; } else bloquear(); })
+      .catch(() => { if (t) clearTimeout(t); bloquear(); });
+  }
+}, true);
+
 function enviarVenda(payload, ms) {
   if (navigator.onLine === false) return Promise.resolve({ offline: true });  // sem rede: não espera
   const ctrl = window.AbortController ? new AbortController() : null;
@@ -2190,9 +2213,10 @@ function enviarVenda(payload, ms) {
     body: JSON.stringify(payload), signal: ctrl ? ctrl.signal : undefined,
   }).then(async r => {
     if (t) clearTimeout(t);
+    _semInternet = false;
     if ([502, 503, 504].includes(r.status)) return { offline: true };
     try { return await r.json(); } catch (e) { return r.ok || r.status >= 500 ? { offline: true } : { error: 'Resposta inválida do servidor' }; }
-  }).catch(() => { if (t) clearTimeout(t); return { offline: true }; });
+  }).catch(() => { if (t) clearTimeout(t); _semInternet = true; return { offline: true }; });
 }
 
 function vendaOffline(payload) {
