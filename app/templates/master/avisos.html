@@ -64,7 +64,20 @@
           </div>
         </div>
         <div class="small mt-2" style="white-space:pre-line">{{ x.a.texto }}</div>
-        <div class="small mt-2"><i class="bi bi-eye me-1"></i>Visto em <b>{{ x.lojas_leram }}</b> de {{ x.lojas_alvo }} lojas</div>
+        <div class="small mt-2 d-flex align-items-center gap-2">
+          <span><i class="bi bi-eye me-1"></i>Visto em <b>{{ x.lojas_leram }}</b> de {{ x.lojas_alvo }} lojas</span>
+          <button type="button" class="btn btn-sm btn-outline-info py-0" data-bs-toggle="collapse" data-bs-target="#lojasAviso{{ x.a.id }}">
+            <i class="bi bi-list-check me-1"></i>Ver lojas</button>
+        </div>
+        <div class="collapse mt-2" id="lojasAviso{{ x.a.id }}">
+          <table class="table table-sm mb-0 small">
+            {% for d in x.detalhe %}
+            <tr><td>{{ d.nome }}</td>
+              <td class="text-end">{% if d.quando %}<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Viu em {{ d.quando.strftime('%d/%m %H:%M') }}</span>
+                {% else %}<span class="text-muted"><i class="bi bi-clock me-1"></i>Ainda não viu</span>{% endif %}</td></tr>
+            {% endfor %}
+          </table>
+        </div>
       </div>
       {% endfor %}
     </div></div>

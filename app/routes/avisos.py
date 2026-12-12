@@ -96,8 +96,14 @@ def master_avisos():
     avisos = []
     for a in Aviso.query.order_by(Aviso.criado_em.desc()).all():
         alvo = [t for t in lojas if _alcanca(a, t)]
-        leram = db.session.query(AvisoLido.tenant_id).filter_by(aviso_id=a.id).distinct().count()
-        avisos.append({'a': a, 'lojas_alvo': len(alvo), 'lojas_leram': leram,
+        primeiro = {}                                   # loja -> primeira visualização
+        for tid_, quando in (db.session.query(AvisoLido.tenant_id, AvisoLido.lido_em)
+                             .filter_by(aviso_id=a.id).order_by(AvisoLido.lido_em)):
+            primeiro.setdefault(tid_, quando)
+        detalhe = sorted(({'nome': t.store_name, 'quando': primeiro.get(t.id)} for t in alvo),
+                         key=lambda x: (x['quando'] is None, x['nome'].lower()))
+        leram = len(primeiro)
+        avisos.append({'a': a, 'lojas_alvo': len(alvo), 'lojas_leram': leram, 'detalhe': detalhe,
                        'publicos': [n for p, n in PUBLICOS if p in _lista(a.publicos)],
                        'lojas_nomes': [nomes.get(int(i), '#' + i) for i in _lista(a.lojas)]})
     return render_template('master/avisos.html', avisos=avisos, lojas=lojas, publicos=PUBLICOS,
