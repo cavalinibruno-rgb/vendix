@@ -508,6 +508,27 @@ def sincronizar_mp():
 
     novos = 0
     erros = []
+    sem_loja = []   # pagamentos aprovados que não deu para ligar a nenhuma loja
+
+    # Assinaturas autorizadas (preapproval) -> loja, pelo cadastro pendente (external_reference)
+    from app.models.pending_registration import PendingRegistration
+    try:
+        rpa = sdk.preapproval().search({'status': 'authorized', 'limit': 100})
+        if rpa.get('status') == 200:
+            for pa in rpa['response'].get('results', []):
+                pa_id = str(pa.get('id') or '')
+                if not pa_id or pa_id in by_preapproval:
+                    continue
+                ref = str(pa.get('external_reference') or '')
+                pend = PendingRegistration.query.get(int(ref)) if ref.isdigit() else None
+                t = next((x for x in all_tenants if pend and x.email == pend.email), None) \
+                    or next((x for x in all_tenants if x.email == (pa.get('payer_email') or '')), None)
+                if t:
+                    by_preapproval[pa_id] = t
+                    if not t.preapproval_id:
+                        t.preapproval_id = pa_id
+    except Exception as e:
+        erros.append(f'Assinaturas: {e}')
 
     # 1) Pagamentos únicos aprovados (anual + upgrades) — últimos 13 meses
     try:
@@ -536,8 +557,23 @@ def sincronizar_mp():
                 tenant = None
                 plano  = 'mensal'
 
+                # filial: já é registrada quando o pagamento entra
+                if ext_ref.startswith('filial_') or ext_ref.startswith('filialrenova_'):
+                    continue
+                # mensalidade avulsa (Pix/cartão pela tela Minha assinatura): mes_<tenant_id>
+                if ext_ref.startswith('mes_'):
+                    try:
+                        tenant = by_id.get(int(ext_ref.split('_')[1]))
+                    except (IndexError, ValueError):
+                        pass
+                # cobrança de assinatura mensal (cartão recorrente)
+                _pa = str((pay.get('metadata') or {}).get('preapproval_id') or pay.get('preapproval_id') or '')
+                if not tenant and _pa in by_preapproval:
+                    tenant = by_preapproval[_pa]
+                if tenant:
+                    pass
                 # upgrade_<tenant_id>
-                if ext_ref.startswith('upgrade_'):
+                elif ext_ref.startswith('upgrade_'):
                     try:
                         tid = int(ext_ref.split('_')[1])
                         tenant = by_id.get(tid)
@@ -565,6 +601,8 @@ def sincronizar_mp():
                             plano = 'anual'
 
                 if not tenant:
+                    sem_loja.append(f'R$ {valor:.2f} em {paid_dt.strftime("%d/%m %H:%M")} '
+                                    f'({(pay.get("payer") or {}).get("email") or "sem e-mail"}, ref "{ext_ref or "-"}")')
                     continue
 
                 p = Pagamento(
@@ -611,6 +649,9 @@ def sincronizar_mp():
 
     db.session.commit()
 
+    if sem_loja:
+        flash(f'{len(sem_loja)} pagamento(s) aprovado(s) no Mercado Pago sem loja identificada '
+              f'(registre pelo botão "Registrar Pagamento"): ' + '; '.join(sem_loja[:10]), 'warning')
     if erros:
         flash(f'{novos} pagamento(s) importado(s). Avisos: {"; ".join(erros)}', 'warning')
     else:
