@@ -600,6 +600,13 @@ def sincronizar_mp():
                         if abs(valor - PRECO_ANUAL) <= 5:
                             plano = 'anual'
 
+                # A conta do MP também recebe vendas de fora do Vendix (Mercado Livre etc.):
+                # só avisa o que tem cara de Vendix (referência do Vendix ou valor de plano).
+                # mes_/upgrade_ de loja que já foi excluída: não tem onde lançar, ignora
+                _do_vendix = ((ext_ref.isdigit() and len(ext_ref) <= 9)
+                              or (not ext_ref and (abs(valor - 99.90) < 0.01 or abs(valor - PRECO_ANUAL) <= 5)))
+                if not tenant and not _do_vendix:
+                    continue
                 if not tenant:
                     sem_loja.append(f'R$ {valor:.2f} em {paid_dt.strftime("%d/%m %H:%M")} '
                                     f'({(pay.get("payer") or {}).get("email") or "sem e-mail"}, ref "{ext_ref or "-"}")')
