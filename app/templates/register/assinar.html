@@ -222,7 +222,7 @@ async function comecarTeste() {
     const r = await fetch('/assinar/teste', { method: 'POST', body: form });
     const d = await r.json();
     if (d.redirect) {
-      if (typeof fbq !== 'undefined') fbq('track', 'StartTrial', { value: 0, currency: 'BRL' });
+      if (typeof fbq !== 'undefined') fbq('track', 'StartTrial', { value: 0, currency: 'BRL' }, d.event_id ? { eventID: d.event_id } : undefined);
       location.href = d.redirect; return;
     }
     err.textContent = d.error || 'Erro ao criar a conta.';
@@ -267,7 +267,8 @@ async function irParaPagamento() {
   }
 
   const valor = plano === 'anual' ? 990.00 : 99.90;
-  if (typeof fbq !== 'undefined') fbq('track', 'InitiateCheckout', { value: valor, currency: 'BRL', content_name: plano });
+  const metaEventId = 'checkout-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  if (typeof fbq !== 'undefined') fbq('track', 'InitiateCheckout', { value: valor, currency: 'BRL', content_name: plano }, { eventID: metaEventId });
 
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Aguarde...';
@@ -278,6 +279,7 @@ async function irParaPagamento() {
   form.append('senha', senha);
   form.append('whatsapp', whatsapp);
   form.append('plano', plano);
+  form.append('meta_event_id', metaEventId);
 
   try {
     const r = await fetch('/assinar/checkout', { method: 'POST', body: form });

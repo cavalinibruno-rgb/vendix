@@ -21,7 +21,7 @@
     value: {{ 990.00 if tenant.plan == 'anual' else 99.90 }},
     currency: 'BRL',
     content_name: '{{ tenant.plan }}'
-  });
+  }, { eventID: 'compra-{{ tenant.id }}' });
   {% endif %}
   </script>
   <noscript><img height="1" width="1" style="display:none"

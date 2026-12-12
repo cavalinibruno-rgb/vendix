@@ -12,7 +12,7 @@ _META_PIXEL_ID = '4148947032072003'
 _META_API_URL  = f'https://graph.facebook.com/v19.0/{_META_PIXEL_ID}/events'
 
 def _send_meta_event(event_name, email=None, value=None, currency='BRL', content_name=None,
-                     client_ip=None, user_agent=None):
+                     client_ip=None, user_agent=None, event_id=None):
     token = os.environ.get('META_PIXEL_TOKEN', '')
     if not token:
         return
@@ -29,6 +29,8 @@ def _send_meta_event(event_name, email=None, value=None, currency='BRL', content
         'action_source': 'website',
         'user_data': user_data,
     }
+    if event_id:   # mesmo id do pixel do navegador: o Facebook conta uma vez só
+        event['event_id'] = str(event_id)
     if value is not None:
         event['custom_data'] = {'value': value, 'currency': currency}
         if content_name:
@@ -115,7 +117,8 @@ def _criar_conta(pending, preapproval_id=None):
     db.session.commit()
     valor = PLANOS.get(pending.plano, PLANOS['mensal']).get('valor_total') or \
             PLANOS.get(pending.plano, PLANOS['mensal']).get('valor_mensal')
-    _send_meta_event('Purchase', email=pending.email, value=valor, content_name=pending.plano)
+    _send_meta_event('Purchase', email=pending.email, value=valor, content_name=pending.plano,
+                     event_id=f'compra-{tenant.id}')
 
 
 def _pagamento_filial(ext_ref, payment_id, valor):
@@ -262,10 +265,11 @@ def teste():
                 password_hash=generate_password_hash(senha))
     db.session.add(user)
     db.session.commit()
+    eid = f'teste-{tenant.id}'
     _send_meta_event('StartTrial', email=email, value=0, content_name='trial',
-                     client_ip=request.remote_addr, user_agent=request.headers.get('User-Agent'))
+                     client_ip=request.remote_addr, user_agent=request.headers.get('User-Agent'), event_id=eid)
     login_user(user)
-    return jsonify({'redirect': '/'})
+    return jsonify({'redirect': '/', 'event_id': eid})
 
 
 @register_bp.route('/checkout', methods=['POST'])
@@ -290,7 +294,8 @@ def checkout():
     valor = PLANOS[plano].get('valor_total') or PLANOS[plano].get('valor_mensal')
     _send_meta_event('InitiateCheckout', email=email, value=valor, content_name=plano,
                      client_ip=request.remote_addr,
-                     user_agent=request.headers.get('User-Agent'))
+                     user_agent=request.headers.get('User-Agent'),
+                     event_id=(request.form.get('meta_event_id') or '')[:64] or None)
 
     access_token = os.environ.get('MP_ACCESS_TOKEN', '')
     if not access_token:
