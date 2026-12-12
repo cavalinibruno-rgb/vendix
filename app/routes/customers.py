@@ -311,6 +311,15 @@ def api_offline():
             'neighborhood_id': e.neighborhood_id, 'neighborhood_name': n.name if n else '',
             'delivery_fee': n.delivery_fee if n else (e.delivery_fee or 0),
         })
+    # saldo do fiado (vendas na Conta − pagamentos), para receber sem internet
+    from sqlalchemy import func
+    from app.models.sale import Sale
+    from app.models.account import AccountPayment
+    deve = dict(db.session.query(Sale.customer_id, func.sum(Sale.total)).filter(
+        Sale.tenant_id == tid(), Sale.status == 'confirmed', Sale.payment_method == 'conta',
+        Sale.customer_id != None).group_by(Sale.customer_id).all())   # noqa: E711
+    pago = dict(db.session.query(AccountPayment.customer_id, func.sum(AccountPayment.amount)).filter(
+        AccountPayment.tenant_id == tid()).group_by(AccountPayment.customer_id).all())
     out = []
     for c in Customer.query.filter_by(tenant_id=tid()).all():
         n = bairros.get(c.neighborhood_id)
@@ -321,6 +330,7 @@ def api_offline():
             'neighborhood_name': c.bairro or (n.name if n else ''),
             'delivery_fee': c.delivery_fee or 0,
             'extras': extras.get(c.id, []),
+            'saldo_fiado': round(float(deve.get(c.id) or 0) - float(pago.get(c.id) or 0), 2),
         })
     return jsonify(out)
 

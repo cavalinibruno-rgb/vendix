@@ -2253,11 +2253,14 @@ window.fetch = function (url, opts) {
 };
 // Sem internet (login do programa): já carrega a lista guardada, para a busca ser instantânea
 if (SESSAO_OFF) setTimeout(clientesGuardados, 0);
-// Programa (Electron), com internet: mantém a lista de clientes guardada (no máximo a cada 10 min)
+// Programa (Electron), com internet: mantém a lista de clientes guardada (no máximo a cada 3 min)
 if (!SESSAO_OFF && window.vendixOffline) {
   const k = 'vendix_clientes_guardados_em', t = +localStorage.getItem(k) || 0;
-  if (Date.now() - t > 600000) {
-    setTimeout(() => _fetchRede('/clientes/api/offline').then(r => { if (r.ok) localStorage.setItem(k, String(Date.now())); }).catch(() => {}), 4000);
+  if (Date.now() - t > 180000) {
+    setTimeout(() => {
+      _fetchRede('/vale/api/funcionarios').catch(() => {});          // lista de funcionários (vale)
+      _fetchRede('/clientes/api/offline').then(r => { if (r.ok) localStorage.setItem(k, String(Date.now())); }).catch(() => {});
+    }, 4000);
   }
 }
 
@@ -2338,6 +2341,7 @@ if (SESSAO_OFF) {
     bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:3000;background:#6c757d;color:#fff;display:flex;'
       + 'align-items:center;gap:10px;padding:6px 12px;font:600 14px Segoe UI,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3)';
     bar.innerHTML = '<i class="bi bi-wifi-off"></i><span class="txt" style="flex:1"></span>'
+      + '<button type="button" class="btn btn-sm btn-light fw-semibold" id="offFiado"><i class="bi bi-person-lines-fill me-1"></i>Receber fiado</button>'
       + '<button type="button" class="btn btn-sm btn-light fw-semibold" id="offCaixa"><i class="bi bi-cash-stack me-1"></i>Caixa</button>'
       + '<button type="button" class="btn btn-sm btn-outline-light fw-semibold" id="offOnline">Entrar com internet</button>'
       + '<button type="button" class="btn btn-sm btn-outline-light" id="offSair">Sair</button>';
@@ -2345,10 +2349,108 @@ if (SESSAO_OFF) {
     document.body.appendChild(bar);
     document.body.style.paddingTop = (bar.offsetHeight) + 'px';
     bar.querySelector('#offCaixa').onclick = () => window.vendixOffline.ir('caixa');
+    bar.querySelector('#offFiado').onclick = abrirFiadoOffline;
     bar.querySelector('#offOnline').onclick = () => window.vendixOffline.tentarOnline();
     bar.querySelector('#offSair').onclick = () => window.vendixOffline.ir('sair');
     const seg = setInterval(() => _testarInternet().then(ok => { if (ok) { clearInterval(seg); _internetVoltou(false); } }), 30000);
   })();
+}
+
+// ── Receber fiado sem internet ─────────────────────────
+let _fiadoCli = null;
+function abrirFiadoOffline() {
+  let m = document.getElementById('modalFiadoOff');
+  if (!m) {
+    m = document.createElement('div');
+    m.className = 'modal fade'; m.id = 'modalFiadoOff'; m.tabIndex = -1;
+    m.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-person-lines-fill me-2"></i>Receber fiado (sem internet)</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <label class="form-label small fw-semibold">Cliente</label>
+        <input type="text" class="form-control" id="fiadoBusca" placeholder="Nome ou telefone" autocomplete="off">
+        <div class="list-group mt-1" id="fiadoLista"></div>
+        <div id="fiadoSel" class="mt-2 small" style="display:none"></div>
+        <div class="row g-2 mt-1">
+          <div class="col-6"><label class="form-label small fw-semibold">Valor (R$)</label>
+            <input type="text" class="form-control" id="fiadoValor" inputmode="decimal" placeholder="0,00"></div>
+          <div class="col-6"><label class="form-label small fw-semibold">Forma</label>
+            <select class="form-select" id="fiadoForma"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option>
+              <option value="credito">Cartão crédito</option><option value="debito">Cartão débito</option></select></div>
+        </div>
+        <label class="form-label small fw-semibold mt-2">Observação</label>
+        <input type="text" class="form-control" id="fiadoObs">
+        <div class="small text-danger mt-2" id="fiadoErro"></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-success fw-semibold" id="fiadoOk"><i class="bi bi-check-lg me-1"></i>Receber</button></div>
+    </div></div>`;
+    document.body.appendChild(m);
+    const busca = m.querySelector('#fiadoBusca');
+    busca.addEventListener('input', async () => {
+      const q = _normCli(busca.value.trim()), dig = q.replace(/\D/g, '');
+      const lista = m.querySelector('#fiadoLista'); lista.innerHTML = '';
+      if (!q) return;
+      (await clientesGuardados()).filter(c => _normCli(c.name).includes(q) || (dig && String(c.phone).replace(/\D/g, '').includes(dig)))
+        .slice(0, 8).forEach(c => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action';
+          b.textContent = c.name + (c.phone ? ' · ' + c.phone : '');
+          b.onclick = () => selecionarFiado(c);
+          lista.appendChild(b);
+        });
+    });
+    m.querySelector('#fiadoOk').onclick = receberFiadoOffline;
+  }
+  _fiadoCli = null;
+  ['fiadoBusca', 'fiadoValor', 'fiadoObs'].forEach(id => { m.querySelector('#' + id).value = ''; });
+  m.querySelector('#fiadoLista').innerHTML = ''; m.querySelector('#fiadoErro').textContent = '';
+  m.querySelector('#fiadoSel').style.display = 'none';
+  bootstrap.Modal.getOrCreateInstance(m).show();
+  setTimeout(() => m.querySelector('#fiadoBusca').focus(), 300);
+}
+async function selecionarFiado(c) {
+  _fiadoCli = c;
+  const m = document.getElementById('modalFiadoOff');
+  m.querySelector('#fiadoLista').innerHTML = '';
+  m.querySelector('#fiadoBusca').value = c.name;
+  const mov = await window.vendixOffline.fiadoCliente(String(c.id));
+  const saldo = Math.round(((Number(c.saldo_fiado) || 0) + mov.compras - mov.recebido) * 100) / 100;
+  const el = m.querySelector('#fiadoSel');
+  el.innerHTML = `<b>${c.name.replace(/</g, '&lt;')}</b> deve <b class="${saldo > 0 ? 'text-danger' : 'text-success'}">R$ ${fmtNum(Math.max(0, saldo))}</b>`
+    + '<br><span class="text-muted">Inclui o que foi feito sem internet.</span>';
+  el.style.display = '';
+  if (saldo > 0) m.querySelector('#fiadoValor').value = fmtNum(saldo);
+}
+async function receberFiadoOffline() {
+  const m = document.getElementById('modalFiadoOff');
+  const err = m.querySelector('#fiadoErro');
+  if (!_fiadoCli) { err.textContent = 'Selecione o cliente.'; return; }
+  const valor = String(m.querySelector('#fiadoValor').value || '').replace(/\./g, '').replace(',', '.');
+  const forma = m.querySelector('#fiadoForma').value, obs = m.querySelector('#fiadoObs').value;
+  const r = await window.vendixOffline.fiado(String(_fiadoCli.id), _fiadoCli.name, valor, forma, obs);
+  if (!r.ok) { err.textContent = r.erro; return; }
+  bootstrap.Modal.getOrCreateInstance(m).hide();
+  imprimirFiadoOffline(_fiadoCli.name, parseFloat(valor) || 0, forma, obs);
+  aviso('Pagamento de fiado guardado neste computador. Será enviado quando a internet voltar.');
+}
+function imprimirFiadoOffline(nome, valor, forma, obs) {
+  if (!(window.electronAPI && window.electronAPI.printRaw)) return;
+  const printer = localStorage.getItem('vendix_printer');
+  if (!printer) return;
+  const W = RECIBO_COLS, ESC = '\x1b', GS = '\x1d';
+  const R = v => 'R$' + Number(v || 0).toFixed(2);
+  const col = (l, r) => { r = String(r); l = String(l).slice(0, W - r.length - 1); return l.padEnd(W - r.length) + r + '\n'; };
+  const ctr = t => { t = String(t).slice(0, W); const e = Math.floor((W - t.length) / 2); return ' '.repeat(e) + t + '\n'; };
+  const sep = c => (c || '-').repeat(W) + '\n';
+  const nomes = { dinheiro: 'Dinheiro', pix: 'Pix', credito: 'Cartao credito', debito: 'Cartao debito' };
+  const agora = new Date();
+  let t = ESC + '@' + ESC + 't\x02' + ESC + 'a\x00' + ESC + 'E\x01';
+  t += ctr(LOJA_NOME.toUpperCase()) + sep('=') + ctr('RECIBO - PAGAMENTO FIADO') + ctr('(SEM INTERNET)')
+     + ctr(agora.toLocaleDateString('pt-BR') + '  |  ' + agora.toLocaleTimeString('pt-BR').slice(0, 5)) + sep('=');
+  t += ('Cliente: ' + nome).slice(0, W) + '\n' + col('Valor pago', R(valor)) + col('Forma', nomes[forma] || forma);
+  if (obs) t += ('Obs: ' + obs).slice(0, W) + '\n';
+  t += sep() + ctr('Obrigado!') + '\n\n\n\n' + GS + 'V\x01';
+  let bin = ''; _escposBytes(t).forEach(b => { bin += String.fromCharCode(b); });
+  window.electronAPI.printRaw('data:application/octet-stream;base64,' + btoa(bin), printer).catch(e => console.error('[print fiado]', e));
 }
 
 function enviarVenda(payload, ms) {

@@ -14,5 +14,6 @@ class AccountPayment(db.Model):
     created_by_name = db.Column(db.String(128))
     payment_method  = db.Column(db.String(16), nullable=True)   # dinheiro | pix | credito | debito
     cash_register_id = db.Column(db.Integer, db.ForeignKey('cash_registers.id'), nullable=True)
+    client_uuid      = db.Column(db.String(40), nullable=True)   # recebido sem internet (programa)
 
     customer = db.relationship('Customer', backref='payments', lazy=True)

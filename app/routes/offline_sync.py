@@ -230,6 +230,39 @@ def _entregue(ev):
     return {'ok': True, 'sale_id': s.id}
 
 
+def _fiado(ev):
+    """Pagamento de fiado recebido sem internet: entra no caixa em que foi recebido."""
+    from app.models.account import AccountPayment
+    u = _uuid(ev.get('uuid'))
+    if not u:
+        return {'erro': 'sem id'}
+    if AccountPayment.query.filter_by(tenant_id=_tid(), client_uuid=u).first():
+        return {'ok': True, 'repetido': True}
+    caixa = _caixa_ref(ev.get('caixa_ref'))
+    if not caixa:
+        return {'erro': 'Caixa do recebimento não encontrado para este usuário.'}
+    cli = cliente_por_ref(ev.get('customer_ref'))
+    if not cli:
+        return {'erro': 'Cliente do fiado não encontrado.'}
+    try:
+        valor = round(float(ev.get('valor') or 0), 2)
+    except (TypeError, ValueError):
+        valor = 0
+    if valor <= 0:
+        return {'ok': True, 'ignorado': True}
+    forma = ev.get('forma') if ev.get('forma') in ('dinheiro', 'pix', 'credito', 'debito') else 'dinheiro'
+    uid = current_user.id
+    db.session.add(AccountPayment(
+        tenant_id=_tid(), customer_id=cli.id, amount=valor, payment_method=forma,
+        notes=(str(ev.get('obs') or '').strip()[:500] or None), cash_register_id=caixa.id,
+        created_by=None if (isinstance(uid, str) and uid.startswith('e_')) else uid,
+        created_by_name=current_user.display_name or current_user.username,
+        created_at=_hora(ev.get('em')), client_uuid=u,
+    ))
+    db.session.commit()
+    return {'ok': True}
+
+
 @offline_bp.route('/sincronizar', methods=['POST'])
 @login_required
 def sincronizar():
@@ -242,7 +275,7 @@ def sincronizar():
     for ev in (data.get('eventos') or [])[:500]:
         tipo = ev.get('tipo')
         try:
-            r = {'abrir': _abrir, 'venda': _venda, 'fechar': _fechar, 'entregue': _entregue}.get(tipo, lambda e: {'erro': 'tipo inválido'})(ev)
+            r = {'abrir': _abrir, 'venda': _venda, 'fechar': _fechar, 'entregue': _entregue, 'fiado': _fiado}.get(tipo, lambda e: {'erro': 'tipo inválido'})(ev)
         except Exception as e:   # noqa: BLE001
             db.session.rollback()
             r = {'erro': str(e)}

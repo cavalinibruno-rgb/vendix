@@ -80,7 +80,7 @@ function instalar(win, BASE) {
 
   // Vendas que contam no caixa (entrega só depois de entregue) e entregas em andamento
   function resumoCaixa(d, ch, caixa) {
-    if (!caixa) return { vendas: [], entregas: [] };
+    if (!caixa) return { vendas: [], entregas: [], fiados: [] };
     const evs = eventosDe(d, ch);
     const entregues = new Set(evs.filter(e => e.tipo === 'entregue').map(e => e.venda_ref));
     const doCaixa = evs.filter(e => e.tipo === 'venda' && e.caixa_ref === caixa.ref);
@@ -91,7 +91,9 @@ function instalar(win, BASE) {
                                                  total: e.total, formas: e.formas, entregue: entregues.has('id:' + e.id) })));
     const vendas = doCaixa.filter(v => !ehEntrega(v) || entregues.has(v.uuid)).map(v => ({ em: v.em, total: v.total, formas: v.formas }))
       .concat(entregas.filter(e => e.entregue && !e.sem_internet).map(e => ({ total: e.total, formas: e.formas })));
-    return { vendas, entregas };
+    const fiados = evs.filter(e => e.tipo === 'fiado' && e.caixa_ref === caixa.ref)
+      .map(e => ({ cliente: e.cliente || '', valor: e.valor, forma: e.forma, em: e.em }));
+    return { vendas, entregas, fiados };
   }
 
   ipcMain.handle('offline-entregue', (_e, ref) => {
@@ -102,6 +104,31 @@ function instalar(win, BASE) {
     if (!e) return { ok: false, erro: 'Entrega não encontrada.' };
     if (e.entregue) return { ok: true };
     registrar(d, sessao.chave, { tipo: 'entregue', uuid: novoId(), venda_ref: ref, em: agoraIso() });
+    gravar(d);
+    return { ok: true };
+  });
+
+  // Movimento do fiado de um cliente ainda não enviado (compras na Conta e recebimentos)
+  ipcMain.handle('offline-fiado-cliente', (_e, customer_ref) => {
+    if (!sessao) return { compras: 0, recebido: 0 };
+    const ref = String(customer_ref), evs = eventosDe(ler(), sessao.chave);
+    const compras = evs.filter(e => e.tipo === 'venda' && e.venda && String(e.venda.customer_id) === ref && e.venda.payment_method === 'conta')
+      .reduce((s, e) => s + (Number(e.total) || 0), 0);
+    const recebido = evs.filter(e => e.tipo === 'fiado' && e.customer_ref === ref).reduce((s, e) => s + (Number(e.valor) || 0), 0);
+    return { compras, recebido };
+  });
+
+  ipcMain.handle('offline-fiado', (_e, customer_ref, cliente, valor, forma, obs) => {
+    if (!sessao) return { ok: false, erro: 'Entre novamente.' };
+    const d = ler();
+    const c = caixaDe(d, sessao.chave);
+    if (!c) return { ok: false, erro: 'Abra o caixa para receber: o valor entra no caixa de quem recebe.' };
+    const v = Math.round((parseFloat(String(valor || '0').replace(',', '.')) || 0) * 100) / 100;
+    if (v <= 0) return { ok: false, erro: 'Informe um valor válido.' };
+    if (!customer_ref) return { ok: false, erro: 'Selecione o cliente.' };
+    const f = ['dinheiro', 'pix', 'credito', 'debito'].includes(forma) ? forma : 'dinheiro';
+    registrar(d, sessao.chave, { tipo: 'fiado', uuid: novoId(), caixa_ref: c.ref, customer_ref: String(customer_ref),
+                                 cliente: String(cliente || ''), valor: v, forma: f, obs: String(obs || '').slice(0, 500), em: agoraIso() });
     gravar(d);
     return { ok: true };
   });

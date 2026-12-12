@@ -124,10 +124,15 @@
       total += Number(v.total) || 0;
       (v.formas || []).forEach(f => { soma[f.method] = (soma[f.method] || 0) + (Number(f.amount) || 0); });
     });
+    const CATF = { dinheiro: 'dinheiro', pix: 'pix', credito: 'credito', debito: 'debito' };
+    let totFiado = 0;
+    (e.fiados || []).forEach(f => { soma[CATF[f.forma] || f.forma] = (soma[CATF[f.forma] || f.forma] || 0) + (Number(f.valor) || 0); totFiado += Number(f.valor) || 0; });
     let html = `<tr><td>Vendas sem internet (no caixa)</td><td>${(e.vendas || []).length}</td></tr>`;
+    if ((e.fiados || []).length) html += `<tr><td>Fiado recebido (${e.fiados.length})</td><td>${R(totFiado)}</td></tr>`;
     Object.keys(soma).forEach(k => { html += `<tr><td>${NOMES[k] || k}</td><td>${R(soma[k])}</td></tr>`; });
     if (c.origem === 'offline') html += `<tr><td>Troco inicial</td><td>${R(c.troco)}</td></tr>`;
     html += `<tr class="total"><td>Total vendido sem internet</td><td>${R(total)}</td></tr>`;
+    if (totFiado) html += `<tr class="total"><td>+ Fiado recebido</td><td>${R(totFiado)}</td></tr>`;
     document.getElementById('tabela').innerHTML = html;
     const ents = e.entregas || [];
     document.getElementById('cardEntregas').hidden = !ents.length;
