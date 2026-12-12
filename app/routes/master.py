@@ -62,7 +62,31 @@ def dashboard():
             Tenant.phone.ilike(like)
         )
     tenants = query.order_by(Tenant.created_at.desc()).all()
-    return render_template('master/dashboard.html', tenants=tenants, q=q, conversao=_conversao_testes())
+    from app.models.master_config import MasterConfig
+    msg_zap = MasterConfig.get('msg_whatsapp', MSG_WHATSAPP_PADRAO)
+    return render_template('master/dashboard.html', tenants=tenants, q=q, conversao=_conversao_testes(),
+                           msg_zap=msg_zap)
+
+
+MSG_WHATSAPP_PADRAO = (
+    'Olá! Aqui é o Bruno, do Vendix. 😊\n'
+    'Vi que você criou a conta da [Nome da loja], seja muito bem-vindo!\n\n'
+    'Estou aqui para te ajudar a deixar tudo funcionando nesses 7 dias de teste. '
+    'Já conseguiu cadastrar seus produtos? Se quiser, me manda a lista dos que você mais vende '
+    'que eu te mostro o jeito mais rápido de cadastrar.'
+)
+
+
+@master_bp.route('/mensagem-whatsapp', methods=['POST'])
+@login_required
+@master_required
+def mensagem_whatsapp():
+    from app.models.master_config import MasterConfig
+    texto = (request.form.get('mensagem') or '').strip()
+    MasterConfig.set('msg_whatsapp', texto or MSG_WHATSAPP_PADRAO)
+    db.session.commit()
+    flash('Mensagem do WhatsApp salva.', 'success')
+    return redirect(url_for('master.dashboard'))
 
 
 def _conversao_testes(semanas=6):

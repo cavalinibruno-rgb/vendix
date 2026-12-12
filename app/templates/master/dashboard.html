@@ -11,12 +11,31 @@
     <a href="{{ url_for('download.upload') }}" class="btn btn-outline-warning btn-sm fw-semibold">
       <i class="bi bi-phone-fill me-1"></i>Publicar App
     </a>
+    <button type="button" class="btn btn-outline-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalMsgZap">
+      <i class="bi bi-whatsapp me-1"></i>Mensagem do WhatsApp
+    </button>
     <a href="{{ url_for('master.faturamento') }}" class="btn btn-outline-success btn-sm fw-semibold">
       <i class="bi bi-graph-up-arrow me-1"></i>Faturamento
     </a>
     <a href="{{ url_for('master.tenant_novo') }}" class="btn btn-warning fw-semibold">
       <i class="bi bi-plus-circle me-2"></i>Nova Loja
     </a>
+  </div>
+</div>
+
+<!-- Mensagem pronta do WhatsApp -->
+<div class="modal fade" id="modalMsgZap" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" action="{{ url_for('master.mensagem_whatsapp') }}" class="modal-content">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-whatsapp me-2 text-success"></i>Mensagem do WhatsApp</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted mb-2">Abre pronta ao clicar no número de uma loja. Use <b>[Nome da loja]</b> onde quiser o nome da loja.</p>
+        <textarea name="mensagem" class="form-control" rows="9">{{ msg_zap }}</textarea>
+      </div>
+      <div class="modal-footer"><button type="submit" class="btn btn-success fw-semibold"><i class="bi bi-floppy me-1"></i>Salvar</button></div>
+    </form>
   </div>
 </div>
 
@@ -131,7 +150,7 @@
             {% if t.link_moderno %}<span class="badge ms-1" style="background:#ff6a3d;color:#fff;">Link moderno</span>{% endif %}
             {% if t.matriz_id %}<div class="small text-info fw-normal"><i class="bi bi-diagram-3 me-1"></i>Filial de {{ (tenants|selectattr('id','equalto',t.matriz_id)|first).store_name if (tenants|selectattr('id','equalto',t.matriz_id)|list) else ('#' ~ t.matriz_id) }}</div>{% endif %}</td>
           <td class="text-muted small">{{ t.email }}</td>
-          <td class="small text-nowrap">{% if t.whatsapp_url %}<a href="{{ t.whatsapp_url }}" target="_blank" rel="noopener"
+          <td class="small text-nowrap">{% if t.whatsapp_url %}<a href="{{ t.whatsapp_url }}?text={{ msg_zap.replace('[Nome da loja]', t.store_name)|urlencode }}" target="_blank" rel="noopener"
               class="text-decoration-none" style="color:#25d366" title="Abrir no WhatsApp"><i class="bi bi-whatsapp me-1"></i>{{ t.phone }}</a>
             {% else %}<span class="text-muted">{{ t.phone or '—' }}</span>{% endif %}</td>
           <td>

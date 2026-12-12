@@ -690,6 +690,7 @@ def preparar_banco(app):
         from app.models.app_release import AppRelease  # noqa: F401
         from app.models.sale_archive import SaleArchive  # noqa: F401
         from app.models.transferencia import Transferencia  # noqa: F401
+        from app.models.master_config import MasterConfig  # noqa: F401
         db.create_all()
         _run_migrations(db)
         try:
