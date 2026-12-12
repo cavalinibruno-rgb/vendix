@@ -511,6 +511,29 @@ def create_app():
     app.register_blueprint(transferencias_bp)
     from app.routes.offline_sync import offline_bp, meta_usuario
     app.register_blueprint(offline_bp)
+    def _vendix_novidades():
+        """Aviso pós-atualização: programa na versão mais nova publicada e com texto de novidades."""
+        import re
+        from flask import request
+        try:
+            ua = request.headers.get('User-Agent') or ''
+            m = re.search(r'vendix/(\d+\.\d+\.\d+)', ua, re.I)
+            if not m or 'Electron' not in ua:
+                return None
+            info = {'versao': m.group(1), 'texto': ''}   # versão do programa (sempre guardada no PC)
+            from flask_login import current_user
+            t = getattr(current_user, 'tenant', None)
+            if not t or not t.is_active:          # loja vencida/suspensa não vê o aviso
+                return info
+            from app.models.app_release import AppRelease
+            r = (AppRelease.query.with_entities(AppRelease.version, AppRelease.description)
+                 .filter_by(platform='windows').order_by(AppRelease.uploaded_at.desc()).first())
+            if r and r.version == m.group(1):
+                info['texto'] = (r.description or '').strip()
+            return info
+        except Exception:
+            return None
+    app.jinja_env.globals['vendix_novidades'] = _vendix_novidades
     app.jinja_env.globals['vendix_meta_usuario'] = meta_usuario
 
     # Blueprints que o master (admin do sistema) pode acessar.
