@@ -1,0 +1,55 @@
+// Vendix: service worker SÓ da tela Nova Venda (escopo /vendas/nova).
+// Nenhuma outra página do sistema passa por aqui.
+// Com internet: a página e os dados vêm do servidor como sempre (a cópia guardada só é usada se a rede falhar).
+const CACHE = 'pdv-offline-v2';
+const PDV = '/vendas/nova';
+const DADOS = ['/produtos/api/todos', '/clientes/bairros/api', '/vale/api/funcionarios'];
+
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('pdv-offline-') && k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+function guardar(chave, resp) {
+  if (resp && resp.ok && !resp.redirected && (resp.type === 'basic' || resp.type === 'cors')) {
+    const copia = resp.clone();
+    caches.open(CACHE).then(c => c.put(chave, copia));
+  }
+  return resp;
+}
+
+// Rede primeiro. Se a rede FALHAR, usa a cópia. Se a rede só estiver lenta, usa a cópia
+// depois de `ms` (se existir); sem cópia, continua esperando a rede normalmente.
+function redePrimeiro(req, chave, ms) {
+  const rede = fetch(req).then(r => guardar(chave, r));
+  return new Promise(resolve => {
+    let pronto = false;
+    const usarCopia = () => caches.match(chave).then(c => {
+      if (pronto) return;
+      if (c) { pronto = true; resolve(c); }
+    });
+    const t = setTimeout(usarCopia, ms);
+    rede.then(r => { clearTimeout(t); if (!pronto) { pronto = true; resolve(r); } })
+        .catch(() => { clearTimeout(t); caches.match(chave).then(c => { if (!pronto) { pronto = true; resolve(c || Response.error()); } }); });
+  });
+}
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;                 // venda (POST) nunca passa pelo SW
+  const url = new URL(req.url);
+
+  if (req.mode === 'navigate') {
+    if (url.pathname === PDV) event.respondWith(redePrimeiro(req, PDV, 8000));
+    return;
+  }
+  if (url.origin === self.location.origin && DADOS.includes(url.pathname)) {
+    event.respondWith(redePrimeiro(req, url.pathname, 8000));
+    return;
+  }
+  // qualquer outra coisa (inclusive Bootstrap/CDN e /static, que ficam no cache normal do navegador): segue direto para a rede, sem interferência
+});

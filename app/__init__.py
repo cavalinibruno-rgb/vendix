@@ -95,6 +95,9 @@ def _run_migrations(db):
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS vinculo_id INTEGER",
         "ALTER TABLE pending_registrations ADD COLUMN IF NOT EXISTS phone VARCHAR(32)",
         "CREATE INDEX IF NOT EXISTS ix_products_vinculo_id ON products (vinculo_id)",
+        "ALTER TABLE sales ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
+        "ALTER TABLE sales ADD COLUMN IF NOT EXISTS offline BOOLEAN DEFAULT FALSE",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_sales_tenant_client_uuid ON sales (tenant_id, client_uuid)",
         """CREATE TABLE IF NOT EXISTS expenses (
             id SERIAL PRIMARY KEY,
             tenant_id INTEGER REFERENCES tenants(id) NOT NULL,

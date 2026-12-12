@@ -35,6 +35,8 @@ class Sale(db.Model):
     sale_number       = db.Column(db.Integer, nullable=True)  # sequencial por tenant
     cash_register_id  = db.Column(db.Integer, db.ForeignKey('cash_registers.id'), nullable=True)
     created_at       = db.Column(db.DateTime, default=datetime.now)
+    client_uuid      = db.Column(db.String(40), nullable=True)   # id gerado no PDV (evita venda duplicada)
+    offline          = db.Column(db.Boolean, default=False)      # feita sem internet e enviada depois
 
     items    = db.relationship('SaleItem', backref='sale', lazy=True, cascade='all, delete-orphan')
     customer = db.relationship('Customer', backref='sales', lazy=True)

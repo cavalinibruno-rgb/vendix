@@ -22,3 +22,14 @@ def service_worker():
     resp.headers['Cache-Control'] = 'no-store'
     resp.headers['Service-Worker-Allowed'] = '/'
     return resp
+
+
+@main_bp.route('/sw-pdv.js')
+def service_worker_pdv():
+    """Service worker só da tela Nova Venda (venda sem internet)."""
+    import os
+    from flask import send_from_directory, current_app
+    resp = send_from_directory(os.path.join(current_app.root_path, 'static'), 'sw-pdv.js',
+                               mimetype='application/javascript')
+    resp.headers['Cache-Control'] = 'no-cache'
+    return resp
