@@ -259,6 +259,17 @@
 
 {% block scripts %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css">
+<style>
+  /* Busca de loja (TomSelect) seguindo o tema claro/escuro */
+  .ts-wrapper .ts-control, .ts-wrapper.single.input-active .ts-control,
+  .ts-wrapper.disabled .ts-control { background:var(--input-bg) !important; border-color:var(--input-border); color:var(--input-color); opacity:1; }
+  .ts-wrapper .ts-control .item, .ts-wrapper .ts-control input { color:var(--input-color) !important; }
+  .ts-wrapper .ts-control input::placeholder { color:var(--text-muted); }
+  .ts-dropdown { background:var(--bg-card); border-color:var(--input-border); color:var(--text-main); }
+  .ts-dropdown .option, .ts-dropdown .no-results { color:var(--text-main); }
+  .ts-dropdown .active { background:rgba(201,168,76,.25); color:var(--text-main); }
+  .ts-dropdown .dropdown-input { background:var(--input-bg); color:var(--input-color); border-color:var(--input-border); }
+</style>
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>

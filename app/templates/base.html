@@ -120,6 +120,9 @@
     [data-theme="dark"] .text-danger   { color: #eb5757 !important; }
     [data-theme="dark"] .text-warning  { color: #c9a84c !important; }
     [data-theme="dark"] .text-dark     { color: #e5e7eb !important; }
+    /* em fundo claro (amarelo/ciano/branco) o texto escuro continua escuro no tema escuro */
+    [data-theme="dark"] .bg-warning.text-dark, [data-theme="dark"] .bg-info.text-dark,
+    [data-theme="dark"] .bg-light.text-dark, [data-theme="dark"] .btn-warning.text-dark { color: #1a1a2e !important; }
 
     /* Badges */
     #badge-entrega-pend, #badge-entrega-ret { color: #1a1a2e !important; }
