@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Avisos — Painel Master{% endblock %}
+{% block content %}
+<div class="page-header d-flex align-items-center justify-content-between">
+  <div>
+    <h1><i class="bi bi-megaphone me-2 text-warning"></i>Avisos para as lojas</h1>
+    <p>A mensagem aparece numa janela, uma vez para cada usuário das lojas escolhidas.</p>
+  </div>
+  <a href="{{ url_for('master.dashboard') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Voltar</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card"><div class="card-body">
+      <h5 class="mb-3">Novo aviso</h5>
+      <form method="post" id="formAviso"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="form-label fw-semibold">Título</label>
+        <input name="titulo" class="form-control mb-3" maxlength="150" required placeholder="Ex.: Novidades da versão 1.0.6">
+        <label class="form-label fw-semibold">Texto</label>
+        <textarea name="texto" class="form-control mb-3" rows="8" required></textarea>
+        <label class="form-label fw-semibold">Quem recebe</label>
+        {% for p, nome in publicos %}
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="pub_{{ p }}" id="pub_{{ p }}" value="1" {% if p == 'pagantes' %}checked{% endif %}>
+          <label class="form-check-label" for="pub_{{ p }}">{{ nome }} <span class="text-muted small">({{ contagem[p] }} lojas)</span></label>
+        </div>
+        {% endfor %}
+        <div class="small text-muted mt-1">Lojas suspensas ou vencidas não entram no sistema, por isso não recebem avisos.</div>
+        <details class="mt-2 mb-3">
+          <summary class="small fw-semibold" style="cursor:pointer">Lojas específicas (opcional)</summary>
+          <input type="text" class="form-control form-control-sm my-2" placeholder="Buscar loja" oninput="filtrarLojas(this.value)">
+          <div style="max-height:220px;overflow:auto" id="listaLojas">
+            {% for t in lojas if grupo(t) != 'vencidas' %}
+            <div class="form-check loja-item" data-nome="{{ t.store_name|lower }}">
+              <input class="form-check-input" type="checkbox" name="lojas" value="{{ t.id }}" id="loja{{ t.id }}">
+              <label class="form-check-label small" for="loja{{ t.id }}">{{ t.store_name }}
+                <span class="text-muted">· {{ {'pagantes':'pagante','teste':'em teste','vencidas':'suspensa/vencida'}[grupo(t)] }}</span></label>
+            </div>
+            {% endfor %}
+          </div>
+        </details>
+        <button class="btn btn-warning fw-semibold w-100" type="submit"><i class="bi bi-send me-1"></i>Publicar aviso</button>
+      </form>
+    </div></div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card"><div class="card-body">
+      <h5 class="mb-3">Avisos publicados</h5>
+      {% if not avisos %}<p class="text-muted mb-0">Nenhum aviso ainda.</p>{% endif %}
+      {% for x in avisos %}
+      <div class="border rounded p-3 mb-3 {% if not x.a.ativo %}opacity-50{% endif %}">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <b>{{ x.a.titulo }}</b> {% if not x.a.ativo %}<span class="badge bg-secondary">desativado</span>{% endif %}
+            <div class="small text-muted">{{ x.a.criado_em.strftime('%d/%m/%Y %H:%M') }} ·
+              {{ (x.publicos + x.lojas_nomes)|join(', ') }}</div>
+          </div>
+          <div class="d-flex gap-1">
+            <form method="post" action="{{ url_for('avisos.master_alternar', aid=x.a.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-secondary">{{ 'Desativar' if x.a.ativo else 'Ativar' }}</button></form>
+            <form method="post" action="{{ url_for('avisos.master_excluir', aid=x.a.id) }}" onsubmit="return confirm('Excluir este aviso?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+          </div>
+        </div>
+        <div class="small mt-2" style="white-space:pre-line">{{ x.a.texto }}</div>
+        <div class="small mt-2"><i class="bi bi-eye me-1"></i>Visto em <b>{{ x.lojas_leram }}</b> de {{ x.lojas_alvo }} lojas</div>
+      </div>
+      {% endfor %}
+    </div></div>
+  </div>
+</div>
+<script>
+function filtrarLojas(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('.loja-item').forEach(el => { el.style.display = el.dataset.nome.includes(q) ? '' : 'none'; });
+}
+</script>
+{% endblock %}
