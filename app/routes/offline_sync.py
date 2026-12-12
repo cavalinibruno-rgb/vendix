@@ -1,0 +1,179 @@
+"""Recebe o que o programa Vendix registrou SEM INTERNET (abrir caixa, vendas,
+fechar caixa), na ordem em que aconteceu e com os horários reais.
+
+Cada evento tem um id único (uuid): reenviar o mesmo evento nunca duplica nada.
+"""
+import json
+from datetime import datetime, timedelta
+
+from flask import Blueprint, request, jsonify
+from flask_login import login_required, current_user
+
+from app import db
+from app.models.cash import CashRegister
+
+offline_bp = Blueprint('offline', __name__, url_prefix='/offline')
+
+
+def _tid():
+    return current_user.tenant_id
+
+
+def _hora(valor):
+    """Hora local (ISO) em que aconteceu. Inválida, no futuro ou com mais de 60 dias → agora."""
+    from app.routes.sales import hora_do_cliente
+    dt = hora_do_cliente(valor)
+    if dt is None:
+        return datetime.now()
+    agora = datetime.now()
+    if dt > agora + timedelta(minutes=10) or dt < agora - timedelta(days=60):
+        return agora
+    return dt
+
+
+def _uuid(v):
+    return (str(v or '').strip()[:40]) or None
+
+
+def _do_operador(caixa):
+    """O caixa é do usuário logado?"""
+    uid = current_user.id
+    if isinstance(uid, str) and uid.startswith('e_'):
+        return caixa.operator_employee_id == int(uid[2:])
+    return caixa.opened_by == uid and caixa.operator_employee_id is None
+
+
+def _caixa_ref(ref):
+    """'off:<uuid>' → caixa aberto sem internet; número → caixa do servidor."""
+    ref = str(ref or '')
+    if ref.startswith('off:'):
+        c = CashRegister.query.filter_by(tenant_id=_tid(), client_uuid=ref[4:][:40]).first()
+    else:
+        try:
+            c = CashRegister.query.filter_by(tenant_id=_tid(), id=int(ref)).first()
+        except ValueError:
+            c = None
+    return c if c and _do_operador(c) else None
+
+
+def _abrir(ev):
+    u = _uuid(ev.get('uuid'))
+    if not u:
+        return {'erro': 'sem id'}
+    ja = CashRegister.query.filter_by(tenant_id=_tid(), client_uuid=u).first()
+    if ja:
+        return {'ok': True, 'caixa_id': ja.id, 'repetido': True}
+    uid = current_user.id
+    emp_id = int(uid[2:]) if isinstance(uid, str) and uid.startswith('e_') else None
+    try:
+        troco = round(float(ev.get('troco') or 0), 2)
+    except (TypeError, ValueError):
+        troco = 0.0
+    c = CashRegister(
+        tenant_id=_tid(),
+        opened_by=None if emp_id else uid,
+        operator_employee_id=emp_id,
+        operator_name=current_user.display_name or current_user.username,
+        opening_amount=troco,
+        status='open',
+        opened_at=_hora(ev.get('em')),
+        client_uuid=u,
+        notes='Aberto sem internet (programa Vendix)',
+    )
+    db.session.add(c)
+    db.session.commit()
+    return {'ok': True, 'caixa_id': c.id}
+
+
+def _venda(ev):
+    from app.routes.sales import _registrar_venda
+    caixa = _caixa_ref(ev.get('caixa_ref'))
+    if not caixa:
+        return {'erro': 'Caixa da venda não encontrado para este usuário.'}
+    dados = dict(ev.get('venda') or {})
+    dados['client_uuid'] = _uuid(ev.get('uuid'))
+    dados['offline'] = True
+    dados['offline_at'] = ev.get('em')
+    r = _registrar_venda(dados, caixa_forcado=caixa)
+    resp, status = (r if isinstance(r, tuple) else (r, 200))
+    corpo = resp.get_json(silent=True) or {}
+    if corpo.get('sale_id'):
+        return {'ok': True, 'sale_id': corpo['sale_id']}
+    return {'erro': corpo.get('error') or f'erro {status}'}
+
+
+def _fechar(ev):
+    from app.routes.cash import _esperado, _NAO_DINHEIRO
+    caixa = _caixa_ref(ev.get('caixa_ref'))
+    if not caixa:
+        return {'erro': 'Caixa não encontrado para este usuário.'}
+    if caixa.status == 'closed':
+        return {'ok': True, 'caixa_id': caixa.id, 'repetido': True}
+    quando = _hora(ev.get('em'))
+    cont = ev.get('contado') or {}
+
+    def f(k):
+        try:
+            return round(float(cont.get(k) or 0), 2)
+        except (TypeError, ValueError):
+            return 0.0
+    sis = _esperado(caixa, quando)['sis']
+    op = {'dinheiro': f('dinheiro'), 'credito': f('credito'), 'debito': f('debito'), 'pix': f('pix'),
+          'conta': sis['conta'], 'funcionario': sis['funcionario']}
+    caixa.closing_amount = sum(v for k, v in op.items() if k not in _NAO_DINHEIRO)
+    op['_sistema'] = sis
+    op['_offline'] = True
+    caixa.closing_data = json.dumps(op)
+    uid = current_user.id
+    caixa.closed_by = None if (isinstance(uid, str) and uid.startswith('e_')) else uid
+    caixa.closed_at = quando
+    caixa.status = 'closed'
+    obs = str(ev.get('obs') or '').strip()
+    caixa.notes = ((caixa.notes + ' · ') if caixa.notes else '') + 'Fechado sem internet' + (f': {obs}' if obs else '')
+    db.session.commit()
+    return {'ok': True, 'caixa_id': caixa.id}
+
+
+@offline_bp.route('/sincronizar', methods=['POST'])
+@login_required
+def sincronizar():
+    """Recebe {chave, eventos:[...]} em ordem. Para no primeiro erro (a ordem importa)."""
+    data = request.get_json(silent=True) or {}
+    chave = f'{current_user.tenant_id}_{current_user.id}'
+    if str(data.get('chave')) != chave:
+        return jsonify({'erro': 'Estes registros são de outro usuário.', 'feitos': []}), 409
+    feitos, erro = [], None
+    for ev in (data.get('eventos') or [])[:500]:
+        tipo = ev.get('tipo')
+        try:
+            r = {'abrir': _abrir, 'venda': _venda, 'fechar': _fechar}.get(tipo, lambda e: {'erro': 'tipo inválido'})(ev)
+        except Exception as e:   # noqa: BLE001
+            db.session.rollback()
+            r = {'erro': str(e)}
+        if r.get('ok'):
+            feitos.append(ev.get('uuid'))
+        else:
+            erro = {'uuid': ev.get('uuid'), 'tipo': tipo, 'erro': r.get('erro')}
+            break
+    return jsonify({'feitos': feitos, 'erro': erro})
+
+
+def meta_usuario():
+    """Dados do usuário logado para o programa Vendix guardar (login e caixa sem internet).
+    O caixa só é consultado quando a página foi aberta pelo programa (Electron)."""
+    try:
+        if not current_user.is_authenticated or not current_user.tenant_id:
+            return None
+        info = {
+            'chave': f'{current_user.tenant_id}_{current_user.id}',
+            'nome': current_user.display_name or current_user.username,
+            'loja': current_user.tenant.store_name if current_user.tenant else '',
+        }
+        if 'Electron' in (request.headers.get('User-Agent') or ''):
+            from app.routes.cash import caixa_aberto
+            c = caixa_aberto()
+            info['caixa'] = {'id': c.id, 'troco': c.opening_amount or 0,
+                             'aberto_em': c.opened_at.isoformat(timespec='seconds') if c.opened_at else ''} if c else None
+        return info
+    except Exception:   # noqa: BLE001 — nunca quebra a página
+        return None

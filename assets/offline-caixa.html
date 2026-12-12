@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Vendix</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: linear-gradient(135deg, #1a1a2e, #2d2d4e); min-height: 100vh; font-family: 'Segoe UI', sans-serif;
+           color: #fff; display: flex; justify-content: center; padding: 32px 16px; }
+    .wrap { width: 520px; }
+    .topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .brand { font-size: 1.8rem; font-weight: 800; letter-spacing: 1px; }
+    .brand span { color: #c9a84c; }
+    .selo { background: #6c757d; font-size: .8rem; padding: 4px 12px; border-radius: 20px; }
+    .card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 14px;
+            padding: 22px; margin-bottom: 14px; }
+    h2 { font-size: 1.15rem; margin-bottom: 6px; }
+    .muted { color: #b8c0cc; font-size: .88rem; line-height: 1.45; }
+    label { display: block; font-size: .85rem; color: #c3cad3; margin: 12px 0 4px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #4a4a6a; background: #12122a;
+                      color: #fff; font-size: 1rem; outline: none; font-family: inherit; }
+    input:focus, textarea:focus { border-color: #c9a84c; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    button { padding: 11px 14px; border: 0; border-radius: 8px; font-size: .95rem; font-weight: 700; cursor: pointer; }
+    .ouro { background: #c9a84c; color: #1a1a2e; }
+    .verm { background: #dc3545; color: #fff; }
+    .linha { background: transparent; color: #c9a84c; border: 1px solid #c9a84c; }
+    .acoes { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+    .acoes button { flex: 1; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .92rem; }
+    td { padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+    td:last-child { text-align: right; font-weight: 600; }
+    .total td { border: 0; font-size: 1.05rem; color: #c9a84c; }
+    .erro { display: none; margin-top: 12px; background: rgba(220,53,69,.18); border: 1px solid #dc3545; color: #ffb3bb;
+            padding: 9px 12px; border-radius: 8px; font-size: .9rem; }
+    .ok { background: rgba(25,135,84,.2); border: 1px solid #198754; color: #a3e4c1; padding: 10px 12px;
+          border-radius: 8px; font-size: .9rem; margin-bottom: 14px; display: none; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topo">
+    <div class="brand">Vend<span>ix</span></div>
+    <div class="selo">&#x26A0; Sem internet</div>
+  </div>
+  <div class="muted" id="quem" style="margin-bottom:14px"></div>
+  <div class="ok" id="okmsg"></div>
+
+  <!-- Sem caixa aberto -->
+  <form class="card" id="abrir" hidden>
+    <h2>Abrir caixa</h2>
+    <div class="muted">O caixa fica guardado neste computador e é enviado ao sistema quando a internet voltar.</div>
+    <label for="troco">Troco inicial (R$)</label>
+    <input id="troco" inputmode="decimal" placeholder="0,00">
+    <div class="acoes"><button class="ouro" type="submit">Abrir caixa</button></div>
+    <div class="erro" id="erroAbrir"></div>
+  </form>
+
+  <!-- Caixa aberto -->
+  <div id="aberto" hidden>
+    <div class="card">
+      <h2>Caixa aberto</h2>
+      <div class="muted" id="infoCaixa"></div>
+      <table id="tabela"></table>
+      <div class="acoes"><button class="ouro" id="irVenda" type="button">Ir para a venda</button></div>
+    </div>
+    <form class="card" id="fechar">
+      <h2>Fechar caixa</h2>
+      <div class="muted">Conte o que tem e informe abaixo. A conferência completa aparece no sistema quando a internet voltar.</div>
+      <div class="grid">
+        <div><label>Dinheiro (gaveta)</label><input name="dinheiro" inputmode="decimal" placeholder="0,00"></div>
+        <div><label>Pix</label><input name="pix" inputmode="decimal" placeholder="0,00"></div>
+        <div><label>Cartão crédito</label><input name="credito" inputmode="decimal" placeholder="0,00"></div>
+        <div><label>Cartão débito</label><input name="debito" inputmode="decimal" placeholder="0,00"></div>
+      </div>
+      <label>Observação</label>
+      <textarea name="obs" rows="2"></textarea>
+      <div class="acoes"><button class="verm" type="submit">Fechar caixa</button></div>
+      <div class="erro" id="erroFechar"></div>
+    </form>
+  </div>
+
+  <div class="acoes">
+    <button class="linha" id="online" type="button">Tentar com internet</button>
+    <button class="linha" id="sair" type="button">Sair</button>
+  </div>
+  <div class="muted" id="pend" style="margin-top:12px;text-align:center"></div>
+</div>
+<script>
+  const V = window.vendixOffline;
+  const R = v => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');
+  const NOMES = { dinheiro: 'Dinheiro', credito: 'Cartão crédito', debito: 'Cartão débito', pix: 'Pix',
+                  conta: 'Conta (fiado)', funcionario: 'Funcionário (vale)' };
+  const hora = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? iso :
+    d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+  const msg = (id, t) => { const e = document.getElementById(id); e.textContent = t; e.style.display = t ? 'block' : 'none'; };
+
+  async function carregar() {
+    const e = await V.estado();
+    if (!e) { V.ir('sair'); return; }
+    document.getElementById('quem').textContent = (e.nome || '') + (e.loja ? ' · ' + e.loja : '');
+    document.getElementById('pend').textContent = e.pendentes
+      ? e.pendentes + ' registro(s) guardado(s) neste computador, aguardando a internet.' : '';
+    document.getElementById('abrir').hidden = !!e.caixa;
+    document.getElementById('aberto').hidden = !e.caixa;
+    if (!e.caixa) { document.getElementById('troco').focus(); return; }
+    const c = e.caixa;
+    document.getElementById('infoCaixa').innerHTML =
+      (c.origem === 'offline' ? 'Aberto sem internet em ' + hora(c.aberto_em) + ' · troco ' + R(c.troco)
+                              : 'Caixa aberto com internet' + (c.aberto_em ? ' em ' + hora(c.aberto_em) : '') +
+                                '.<br>Abaixo só as vendas feitas sem internet; as de antes já estão no sistema.');
+    const soma = {}; let total = 0;
+    (e.vendas || []).forEach(v => {
+      total += Number(v.total) || 0;
+      (v.formas || []).forEach(f => { soma[f.method] = (soma[f.method] || 0) + (Number(f.amount) || 0); });
+    });
+    let html = `<tr><td>Vendas sem internet</td><td>${(e.vendas || []).length}</td></tr>`;
+    Object.keys(soma).forEach(k => { html += `<tr><td>${NOMES[k] || k}</td><td>${R(soma[k])}</td></tr>`; });
+    if (c.origem === 'offline') html += `<tr><td>Troco inicial</td><td>${R(c.troco)}</td></tr>`;
+    html += `<tr class="total"><td>Total vendido sem internet</td><td>${R(total)}</td></tr>`;
+    document.getElementById('tabela').innerHTML = html;
+  }
+
+  document.getElementById('abrir').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const r = await V.abrirCaixa(String(document.getElementById('troco').value || '0').replace(',', '.'));
+    if (!r.ok) { msg('erroAbrir', r.erro); return; }
+    V.ir('venda');
+  });
+  document.getElementById('fechar').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (!confirm('Fechar o caixa agora?')) return;
+    const f = ev.target;
+    const r = await V.fecharCaixa({ dinheiro: f.dinheiro.value, credito: f.credito.value, debito: f.debito.value, pix: f.pix.value },
+                                  f.obs.value);
+    if (!r.ok) { msg('erroFechar', r.erro); return; }
+    f.reset();
+    msg('okmsg', 'Caixa fechado. Ele será enviado ao sistema quando a internet voltar.');
+    carregar();
+  });
+  document.getElementById('irVenda').onclick = () => V.ir('venda');
+  document.getElementById('online').onclick = () => V.tentarOnline();
+  document.getElementById('sair').onclick = () => V.ir('sair');
+  carregar();
+</script>
+</body>
+</html>

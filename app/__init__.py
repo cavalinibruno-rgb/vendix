@@ -98,6 +98,8 @@ def _run_migrations(db):
         "ALTER TABLE sales ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
         "ALTER TABLE sales ADD COLUMN IF NOT EXISTS offline BOOLEAN DEFAULT FALSE",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_sales_tenant_client_uuid ON sales (tenant_id, client_uuid)",
+        "ALTER TABLE cash_registers ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_cash_tenant_client_uuid ON cash_registers (tenant_id, client_uuid)",
         """CREATE TABLE IF NOT EXISTS expenses (
             id SERIAL PRIMARY KEY,
             tenant_id INTEGER REFERENCES tenants(id) NOT NULL,
@@ -497,6 +499,9 @@ def create_app():
     app.register_blueprint(empresa_bp)
     app.register_blueprint(ajuda_bp)
     app.register_blueprint(transferencias_bp)
+    from app.routes.offline_sync import offline_bp, meta_usuario
+    app.register_blueprint(offline_bp)
+    app.jinja_env.globals['vendix_meta_usuario'] = meta_usuario
 
     # Blueprints que o master (admin do sistema) pode acessar.
     # O master não tem loja própria, então é bloqueado das telas internas de loja.

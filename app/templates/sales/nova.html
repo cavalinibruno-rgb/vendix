@@ -2167,6 +2167,8 @@ const RECIBO_COLS = {{ current_user.tenant.recibo_cols or 32 }};
 const LOJA_NOME   = {{ (current_user.tenant.store_name or 'Vendix')|tojson }};
 const FILA_KEY    = 'vendix_fila_offline_{{ current_user.tenant_id }}_{{ current_user.id }}';
 let _sincronizando = false;
+// Tela aberta pelo LOGIN SEM INTERNET do programa (?u=): caixa e vendas ficam no computador
+const SESSAO_OFF = /[?&]u=/.test(location.search) && !!(window.vendixOffline && window.vendixOffline.venda);
 
 function novoUuid() {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -2176,8 +2178,7 @@ function lerFila() { try { return JSON.parse(localStorage.getItem(FILA_KEY) || '
 function gravarFila(f) { localStorage.setItem(FILA_KEY, JSON.stringify(f)); atualizarSeloOffline(); }
 
 function _horaLocalIso() {
-  const d = new Date(), z = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+  return new Date().toISOString();   // com fuso (UTC): o servidor converte para o horário dele
 }
 
 // POST da venda. Falha de rede, demora ou servidor fora do ar → {offline:true}
@@ -2191,6 +2192,12 @@ document.addEventListener('click', e => {
   if (!href || href.startsWith('#') || href.startsWith('javascript:') || a.target === '_blank') return;
   let u; try { u = new URL(a.href, location.href); } catch (_) { return; }
   if (u.origin !== location.origin || u.pathname === location.pathname) return;
+  if (SESSAO_OFF) {
+    e.preventDefault(); e.stopPropagation();
+    _testarInternet().then(ok => ok ? _internetVoltou(true)
+      : aviso('Sem internet: só a venda e o caixa funcionam agora (botões no topo).'));
+    return;
+  }
   if (navigator.onLine === false || _semInternet) {
     e.preventDefault(); e.stopPropagation();
     const bloquear = () => aviso('Sem internet: só a tela de venda funciona agora. As outras telas voltam quando a internet voltar.');
@@ -2204,7 +2211,46 @@ document.addEventListener('click', e => {
   }
 }, true);
 
+function _testarInternet() {
+  if (navigator.onLine === false) return Promise.resolve(false);
+  const c = window.AbortController ? new AbortController() : null;
+  const t = c ? setTimeout(() => c.abort(), 2500) : null;
+  return fetch('/sw-pdv.js', { cache: 'no-store', signal: c ? c.signal : undefined })
+    .then(r => { if (t) clearTimeout(t); return r.ok; }).catch(() => { if (t) clearTimeout(t); return false; });
+}
+
+// ── Barra do modo sem internet (login do programa) ──
+function _internetVoltou(perguntar) {
+  const bar = document.getElementById('barraOff');
+  if (bar) { bar.style.background = '#198754'; bar.querySelector('.txt').textContent = 'A internet voltou. Entre com internet para enviar o que foi feito.'; }
+  if (perguntar && confirm('A internet voltou. Entrar com internet agora?\nO que foi feito sem internet será enviado ao sistema.')) {
+    window.vendixOffline.tentarOnline();
+  }
+}
+if (SESSAO_OFF) {
+  (async () => {
+    const st = await window.vendixOffline.estado();
+    if (!st || !st.caixa) { window.vendixOffline.ir(st ? 'caixa' : 'sair'); return; }
+    const bar = document.createElement('div');
+    bar.id = 'barraOff';
+    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:3000;background:#6c757d;color:#fff;display:flex;'
+      + 'align-items:center;gap:10px;padding:6px 12px;font:600 14px Segoe UI,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+    bar.innerHTML = '<i class="bi bi-wifi-off"></i><span class="txt" style="flex:1"></span>'
+      + '<button type="button" class="btn btn-sm btn-light fw-semibold" id="offCaixa"><i class="bi bi-cash-stack me-1"></i>Caixa</button>'
+      + '<button type="button" class="btn btn-sm btn-outline-light fw-semibold" id="offOnline">Entrar com internet</button>'
+      + '<button type="button" class="btn btn-sm btn-outline-light" id="offSair">Sair</button>';
+    bar.querySelector('.txt').textContent = 'Sem internet · ' + (st.nome || '') + ' · as vendas ficam neste computador';
+    document.body.appendChild(bar);
+    document.body.style.paddingTop = (bar.offsetHeight) + 'px';
+    bar.querySelector('#offCaixa').onclick = () => window.vendixOffline.ir('caixa');
+    bar.querySelector('#offOnline').onclick = () => window.vendixOffline.tentarOnline();
+    bar.querySelector('#offSair').onclick = () => window.vendixOffline.ir('sair');
+    const seg = setInterval(() => _testarInternet().then(ok => { if (ok) { clearInterval(seg); _internetVoltou(false); } }), 30000);
+  })();
+}
+
 function enviarVenda(payload, ms) {
+  if (SESSAO_OFF) return Promise.resolve({ offline: true });   // modo sem internet do programa
   if (navigator.onLine === false) return Promise.resolve({ offline: true });  // sem rede: não espera
   const ctrl = window.AbortController ? new AbortController() : null;
   const t = ctrl ? setTimeout(() => ctrl.abort(), ms || 12000) : null;
@@ -2219,8 +2265,30 @@ function enviarVenda(payload, ms) {
   }).catch(() => { if (t) clearTimeout(t); _semInternet = true; return { offline: true }; });
 }
 
-function vendaOffline(payload) {
+function _formasDaVenda(payload, total) {
+  const base = m => String(m || '').replace(/^entrega_/, '');
+  const ent = (payload.payment_entries || []).filter(e => Number(e.amount) > 0);
+  if (ent.length) return ent.map(e => ({ method: base(e.method), amount: Number(e.amount) }));
+  return [{ method: base(payload.payment_method), amount: total }];
+}
+
+async function vendaOffline(payload) {
   const total = getTotal();
+  if (SESSAO_OFF) {
+    const r = await window.vendixOffline.venda(payload, total, _formasDaVenda(payload, total));
+    if (!r || !r.ok) {
+      aviso((r && r.erro) || 'Não foi possível guardar a venda.');
+      const b = document.getElementById('btnFinalizar');
+      if (b) { b.disabled = false; b.innerHTML = '<i class="bi bi-check-circle me-2"></i>FINALIZAR VENDA'; }
+      return;
+    }
+    aplicarFilaNoEstoque(todosProds, [payload]);
+    const itens = carrinho.map(i => ({ name: i.name, quantity: i.quantity, total: i.total }));
+    limparVenda();
+    if (PRINT_AUTO) imprimirOffline(payload, itens, total);
+    aviso('Venda guardada neste computador. Será enviada quando a internet voltar.');
+    return;
+  }
   const f = lerFila();
   f.push(Object.assign({}, payload, {
     offline: true, offline_at: _horaLocalIso(), caixa_id: CAIXA_ID, _total: total, _erro: null,
@@ -2249,7 +2317,7 @@ function aplicarFilaNoEstoque(lista, vendas) {
 }
 
 async function sincronizarFila() {
-  if (_sincronizando) return;
+  if (_sincronizando || SESSAO_OFF) return;
   let f = lerFila();
   if (!f.length) return;
   _sincronizando = true;
@@ -2296,7 +2364,7 @@ function atualizarSeloOffline() {
 function mostrarFilaOffline() {
   const f = lerFila();
   if (!f.length) { aviso(navigator.onLine ? 'Nenhuma venda pendente.' : 'Sem internet. As vendas ficam salvas aqui e são enviadas quando a internet voltar.'); return; }
-  const linhas = f.map((v, n) => `${n + 1}) ${v.offline_at.replace('T', ' ').slice(0, 16)}  R$ ${fmtNum(v._total || 0)}`
+  const linhas = f.map((v, n) => `${n + 1}) ${new Date(v.offline_at).toLocaleString('pt-BR').slice(0, 17)}  R$ ${fmtNum(v._total || 0)}`
     + (v._erro ? `\n   ERRO: ${v._erro}` : ''));
   const comErro = f.filter(v => v._erro);
   if (comErro.length && confirm(linhas.join('\n') + '\n\nHá venda(s) que o servidor recusou. Descartar as vendas com ERRO?\n(Cancelar = manter e tentar de novo)')) {

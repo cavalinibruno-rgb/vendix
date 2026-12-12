@@ -17,6 +17,7 @@ class CashRegister(db.Model):
     closing_data   = db.Column(db.Text)
     opened_at      = db.Column(db.DateTime, default=datetime.now)
     closed_at      = db.Column(db.DateTime, nullable=True)
+    client_uuid    = db.Column(db.String(40), nullable=True)   # caixa aberto sem internet (programa)
 
     opener   = db.relationship('User', foreign_keys=[opened_by], backref='opened_registers')
     closer   = db.relationship('User', foreign_keys=[closed_by], backref='closed_registers')

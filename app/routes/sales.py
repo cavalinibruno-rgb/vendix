@@ -129,15 +129,33 @@ def _caixa_da_venda(caixa_id=None):
     return c if (c.opened_by == uid and c.operator_employee_id is None) else None
 
 
-def _hora_offline(valor):
-    """Hora local em que a venda offline foi feita (ISO). Fora de 7 dias ou no futuro → agora."""
-    from datetime import datetime, timedelta
+def hora_do_cliente(valor):
+    """Hora enviada pelo PDV/programa. Com fuso (ex.: ...Z ou -04:00) converte para o horário
+    do servidor (Brasília); sem fuso, usa como está. Inválida → None."""
+    from datetime import datetime
+    txt = str(valor or '').strip()
+    if not txt:
+        return None
     try:
-        dt = datetime.fromisoformat(str(valor)[:19])
-    except (TypeError, ValueError):
+        dt = datetime.fromisoformat(txt.replace('Z', '+00:00'))
+    except ValueError:
+        try:
+            dt = datetime.fromisoformat(txt[:19])
+        except ValueError:
+            return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone().replace(tzinfo=None)   # fuso local do servidor
+    return dt.replace(microsecond=0)
+
+
+def _hora_offline(valor):
+    """Hora local em que a venda offline foi feita (ISO). Fora de 60 dias ou no futuro → agora."""
+    from datetime import datetime, timedelta
+    dt = hora_do_cliente(valor)
+    if dt is None:
         return None
     agora = datetime.now()
-    if dt > agora + timedelta(minutes=5) or dt < agora - timedelta(days=7):
+    if dt > agora + timedelta(minutes=5) or dt < agora - timedelta(days=60):
         return None
     return dt
 
@@ -187,7 +205,11 @@ def nova():
 @sales_bp.route('/confirmar', methods=['POST'])
 @login_required
 def confirmar():
-    data = request.get_json(silent=True)
+    return _registrar_venda(request.get_json(silent=True))
+
+
+def _registrar_venda(data, caixa_forcado=None):
+    """Registra uma venda (PDV online ou envio das vendas feitas sem internet)."""
     if not data or not data.get('items'):
         return jsonify({'error': 'Carrinho vazio'}), 400
 
@@ -201,7 +223,7 @@ def confirmar():
     # Venda feita sem internet: entra no caixa em que foi feita, com a hora em que foi feita
     offline = bool(data.get('offline'))
     venda_em = _hora_offline(data.get('offline_at')) if offline else None
-    caixa = _caixa_da_venda(data.get('caixa_id') if offline else None)
+    caixa = caixa_forcado or _caixa_da_venda(data.get('caixa_id') if offline else None)
     if not caixa:
         return jsonify({'error': 'Caixa fechado. Abra o caixa antes de realizar uma venda.'}), 403
 

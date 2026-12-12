@@ -38,6 +38,7 @@ function instalar(win, BASE) {
   });
   // Página logada abriu: a senha estava certa → guarda (embaralhada)
   ipcMain.on('offline-login-confirmado', (_e, info) => {
+    atualizarCaixaServidor(info);
     if (!tentativa || Date.now() - tentativa.em > 120000 || !tentativa.login || !tentativa.senha) { tentativa = null; return; }
     if (!info || !info.chave) return;
     const d = ler();
@@ -50,6 +51,90 @@ function instalar(win, BASE) {
     try { gravar(d); } catch (_) {}
   });
 
+  // ── Caixa e vendas sem internet ──────────────────────
+  const caixaDe = (d, ch) => ((d.estado || {})[ch] || {}).caixa || null;
+  const eventosDe = (d, ch) => (d.eventos || {})[ch] || [];
+  const registrar = (d, ch, ev) => { d.eventos = d.eventos || {}; (d.eventos[ch] = d.eventos[ch] || []).push(ev); };
+  const setCaixa = (d, ch, c) => { d.estado = d.estado || {}; d.estado[ch] = Object.assign(d.estado[ch] || {}, { caixa: c }); };
+  const agoraIso = () => new Date().toISOString();   // com fuso (UTC): o servidor converte
+  const novoId = () => crypto.randomUUID();
+
+  // Com internet, cada página logada informa o caixa aberto no servidor (se não há nada pendente aqui)
+  function atualizarCaixaServidor(info) {
+    if (!info || !info.chave || !('caixa' in info)) return;
+    const d = ler();
+    if (eventosDe(d, info.chave).length) return;        // há registros sem internet ainda não enviados
+    const c = info.caixa ? { ref: String(info.caixa.id), origem: 'servidor', troco: info.caixa.troco || 0,
+                             aberto_em: info.caixa.aberto_em || '' } : null;
+    const antes = JSON.stringify(caixaDe(d, info.chave));
+    if (antes !== JSON.stringify(c)) { setCaixa(d, info.chave, c); try { gravar(d); } catch (_) {} }
+  }
+
+  ipcMain.handle('offline-estado', () => {
+    if (!sessao) return null;
+    const d = ler();
+    const caixa = caixaDe(d, sessao.chave);
+    const vendas = caixa ? eventosDe(d, sessao.chave).filter(e => e.tipo === 'venda' && e.caixa_ref === caixa.ref) : [];
+    return { nome: sessao.nome, loja: sessao.loja, chave: sessao.chave, caixa,
+             vendas: vendas.map(v => ({ em: v.em, total: v.total, formas: v.formas })),
+             pendentes: eventosDe(d, sessao.chave).length };
+  });
+
+  ipcMain.handle('offline-abrir-caixa', (_e, troco) => {
+    if (!sessao) return { ok: false, erro: 'Entre novamente.' };
+    const d = ler();
+    if (caixaDe(d, sessao.chave)) return { ok: false, erro: 'Já existe um caixa aberto. Feche-o antes.' };
+    const id = novoId(), em = agoraIso(), t = Math.max(0, Math.round((parseFloat(troco) || 0) * 100) / 100);
+    registrar(d, sessao.chave, { tipo: 'abrir', uuid: id, troco: t, em });
+    setCaixa(d, sessao.chave, { ref: 'off:' + id, origem: 'offline', troco: t, aberto_em: em });
+    gravar(d);
+    return { ok: true };
+  });
+
+  ipcMain.handle('offline-fechar-caixa', (_e, contado, obs) => {
+    if (!sessao) return { ok: false, erro: 'Entre novamente.' };
+    const d = ler();
+    const c = caixaDe(d, sessao.chave);
+    if (!c) return { ok: false, erro: 'Nenhum caixa aberto.' };
+    const n = v => Math.round((parseFloat(String(v || '0').replace(',', '.')) || 0) * 100) / 100;
+    const cont = { dinheiro: n(contado.dinheiro), credito: n(contado.credito), debito: n(contado.debito), pix: n(contado.pix) };
+    registrar(d, sessao.chave, { tipo: 'fechar', uuid: novoId(), caixa_ref: c.ref, contado: cont, obs: String(obs || '').slice(0, 500), em: agoraIso() });
+    setCaixa(d, sessao.chave, null);
+    gravar(d);
+    return { ok: true };
+  });
+
+  ipcMain.handle('offline-venda', (_e, venda, total, formas) => {
+    if (!sessao) return { ok: false, erro: 'Entre novamente.' };
+    const d = ler();
+    const c = caixaDe(d, sessao.chave);
+    if (!c) return { ok: false, erro: 'Caixa fechado. Abra o caixa para vender.' };
+    const uuid = (venda && venda.client_uuid) || novoId();
+    if (eventosDe(d, sessao.chave).some(e => e.uuid === uuid)) return { ok: true, repetida: true };
+    registrar(d, sessao.chave, { tipo: 'venda', uuid, caixa_ref: c.ref, em: agoraIso(), venda, total, formas });
+    gravar(d);
+    return { ok: true };
+  });
+
+  ipcMain.handle('offline-ir', (_e, destino) => {
+    if (destino === 'sair') { sessao = null; telaLogin(''); return true; }
+    if (!sessao) { telaLogin(''); return true; }
+    if (destino === 'caixa') wc.loadFile(path.join(__dirname, 'assets', 'offline-caixa.html'));
+    else wc.loadURL(BASE + '/vendas/nova?u=' + encodeURIComponent(sessao.chave));
+    return true;
+  });
+
+  // ── Envio quando a internet volta (chamado por uma página logada com internet) ──
+  ipcMain.handle('offline-pendentes', (_e, chave) => eventosDe(ler(), String(chave)));
+  ipcMain.handle('offline-enviados', (_e, chave, uuids) => {
+    const d = ler(); const ch = String(chave); const set = new Set(uuids || []);
+    d.eventos = d.eventos || {};
+    d.eventos[ch] = eventosDe(d, ch).filter(e => !set.has(e.uuid));
+    if (!d.eventos[ch].length) delete d.eventos[ch];
+    gravar(d);
+    return eventosDe(d, ch).length;
+  });
+
   ipcMain.handle('offline-usuarios', () => Object.values(ler().usuarios).map(u => ({ nome: u.nome, loja: u.loja })));
 
   ipcMain.handle('offline-entrar', (_e, login, senha) => {
@@ -59,8 +144,9 @@ function instalar(win, BASE) {
     if (!crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(u.hash, 'hex'))) {
       return { ok: false, erro: 'Senha incorreta.' };
     }
-    sessao = { chave: u.chave, nome: u.nome };
-    wc.loadURL(BASE + '/vendas/nova?u=' + encodeURIComponent(u.chave));
+    sessao = { chave: u.chave, nome: u.nome, loja: u.loja };
+    if (caixaDe(ler(), u.chave)) wc.loadURL(BASE + '/vendas/nova?u=' + encodeURIComponent(u.chave));
+    else wc.loadFile(path.join(__dirname, 'assets', 'offline-caixa.html'));
     return { ok: true };
   });
 
