@@ -263,6 +263,62 @@ def _fiado(ev):
     return {'ok': True}
 
 
+def _valor(ev):
+    try:
+        return round(float(ev.get('valor') or 0), 2)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _retirada(ev):
+    """Retirada (sangria) feita sem internet."""
+    from app.models.cash_withdrawal import CashWithdrawal
+    u = _uuid(ev.get('uuid'))
+    if not u:
+        return {'erro': 'sem id'}
+    if CashWithdrawal.query.filter_by(tenant_id=_tid(), client_uuid=u).first():
+        return {'ok': True, 'repetido': True}
+    caixa = _caixa_ref(ev.get('caixa_ref'))
+    if not caixa:
+        return {'erro': 'Caixa da retirada não encontrado para este usuário.'}
+    if _valor(ev) <= 0:
+        return {'ok': True, 'ignorado': True}
+    db.session.add(CashWithdrawal(
+        tenant_id=_tid(), cash_register_id=caixa.id, amount=_valor(ev),
+        motivo=(str(ev.get('motivo') or '').strip() or 'Retirada')[:256],
+        operator_name=current_user.display_name or current_user.username,
+        created_at=_hora(ev.get('em')), client_uuid=u,
+    ))
+    db.session.commit()
+    return {'ok': True}
+
+
+def _despesa(ev):
+    """Despesa paga pelo caixa sem internet."""
+    from app.models.expense import Expense
+    u = _uuid(ev.get('uuid'))
+    if not u:
+        return {'erro': 'sem id'}
+    if Expense.query.filter_by(tenant_id=_tid(), client_uuid=u).first():
+        return {'ok': True, 'repetido': True}
+    caixa = _caixa_ref(ev.get('caixa_ref'))
+    if not caixa:
+        return {'erro': 'Caixa da despesa não encontrado para este usuário.'}
+    if _valor(ev) <= 0:
+        return {'ok': True, 'ignorado': True}
+    quando = _hora(ev.get('em'))
+    db.session.add(Expense(
+        tenant_id=_tid(), cash_register_id=caixa.id, date=quando.date(),
+        category=(str(ev.get('categoria') or '').strip() or 'Outros')[:64],
+        description=(str(ev.get('descricao') or '').strip()[:256] or None),
+        amount=_valor(ev), payment_method='pix' if ev.get('forma') == 'pix' else 'dinheiro',
+        operator_name=current_user.display_name or current_user.username,
+        created_at=quando, client_uuid=u,
+    ))
+    db.session.commit()
+    return {'ok': True}
+
+
 @offline_bp.route('/sincronizar', methods=['POST'])
 @login_required
 def sincronizar():
@@ -275,7 +331,8 @@ def sincronizar():
     for ev in (data.get('eventos') or [])[:500]:
         tipo = ev.get('tipo')
         try:
-            r = {'abrir': _abrir, 'venda': _venda, 'fechar': _fechar, 'entregue': _entregue, 'fiado': _fiado}.get(tipo, lambda e: {'erro': 'tipo inválido'})(ev)
+            r = {'abrir': _abrir, 'venda': _venda, 'fechar': _fechar, 'entregue': _entregue, 'fiado': _fiado,
+                 'retirada': _retirada, 'despesa': _despesa}.get(tipo, lambda e: {'erro': 'tipo inválido'})(ev)
         except Exception as e:   # noqa: BLE001
             db.session.rollback()
             r = {'erro': str(e)}
@@ -318,10 +375,12 @@ def meta_usuario():
             'loja': current_user.tenant.store_name if current_user.tenant else '',
         }
         if 'Electron' in (request.headers.get('User-Agent') or ''):
+            from app.models.expense import CATEGORIAS
+            info['categorias'] = list(CATEGORIAS)
             from app.routes.cash import caixa_aberto
             c = caixa_aberto()
             info['caixa'] = {'id': c.id, 'troco': c.opening_amount or 0,
-                             'aberto_em': c.opened_at.isoformat(timespec='seconds') if c.opened_at else '',
+                             'aberto_em': c.opened_at.astimezone().isoformat(timespec='seconds') if c.opened_at else '',   # com fuso
                              'entregas': _entregas_pendentes(c)} if c else None
         return info
     except Exception:   # noqa: BLE001 — nunca quebra a página

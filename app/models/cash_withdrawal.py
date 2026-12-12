@@ -11,3 +11,4 @@ class CashWithdrawal(db.Model):
     motivo           = db.Column(db.String(256), nullable=False)
     operator_name    = db.Column(db.String(128), nullable=False)
     created_at       = db.Column(db.DateTime, default=datetime.now)
+    client_uuid      = db.Column(db.String(40), nullable=True)   # feita sem internet (programa)

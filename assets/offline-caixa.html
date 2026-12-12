@@ -7,7 +7,7 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { background: linear-gradient(135deg, #1a1a2e, #2d2d4e); min-height: 100vh; font-family: 'Segoe UI', sans-serif;
            color: #fff; display: flex; justify-content: center; padding: 32px 16px; }
-    .wrap { width: 520px; }
+    .wrap { width: 620px; }
     .topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
     .brand { font-size: 1.8rem; font-weight: 800; letter-spacing: 1px; }
     .brand span { color: #c9a84c; }
@@ -37,6 +37,9 @@
     .ent .d { flex: 1; font-size: .9rem; } .ent .d b { color: #fff; } .ent .d span { color: #b8c0cc; font-size: .82rem; }
     .ent button { padding: 8px 10px; font-size: .85rem; }
     .feita { color: #7ee2a8; font-size: .85rem; font-weight: 700; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+    select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #4a4a6a; background: #12122a; color: #fff; font-size: 1rem; }
+    .menos td:last-child { color: #ff9aa5; }
     .ok { background: rgba(25,135,84,.2); border: 1px solid #198754; color: #a3e4c1; padding: 10px 12px;
           border-radius: 8px; font-size: .9rem; margin-bottom: 14px; display: none; }
     [hidden] { display: none !important; }
@@ -74,6 +77,24 @@
       <div class="muted">Quando o motoboy voltar, marque como entregue. A entrega só entra no caixa depois disso.</div>
       <div id="listaEntregas"></div>
     </div>
+    <div class="grid2">
+      <form class="card" id="formRetirada">
+        <h2>Retirada (sangria)</h2>
+        <label>Valor (R$)</label><input name="valor" inputmode="decimal" placeholder="0,00">
+        <label>Motivo</label><input name="motivo" placeholder="Ex.: depósito, troco">
+        <div class="acoes"><button class="ouro" type="submit">Registrar retirada</button></div>
+        <div class="erro" id="erroRetirada"></div>
+      </form>
+      <form class="card" id="formDespesa">
+        <h2>Despesa</h2>
+        <label>Valor (R$)</label><input name="valor" inputmode="decimal" placeholder="0,00">
+        <label>Categoria</label><select name="categoria" id="categoria"></select>
+        <label>Descrição</label><input name="descricao">
+        <label>Pago com</label><select name="forma"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option></select>
+        <div class="acoes"><button class="ouro" type="submit">Registrar despesa</button></div>
+        <div class="erro" id="erroDespesa"></div>
+      </form>
+    </div>
     <form class="card" id="fechar">
       <h2>Fechar caixa</h2>
       <div class="muted">Conte o que tem e informe abaixo. A conferência completa aparece no sistema quando a internet voltar.</div>
@@ -105,6 +126,74 @@
     d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
   const msg = (id, t) => { const e = document.getElementById(id); e.textContent = t; e.style.display = t ? 'block' : 'none'; };
 
+  let ultimo = null;
+  const CATF = { dinheiro: 'dinheiro', pix: 'pix', credito: 'credito', debito: 'debito' };
+  // Mesma conta do servidor: dinheiro = troco + vendas e fiado em dinheiro − retiradas − despesas em dinheiro
+  function resumo(e) {
+    const soma = {}; let total = 0, fiado = 0;
+    (e.vendas || []).forEach(v => { total += Number(v.total) || 0;
+      (v.formas || []).forEach(f => { soma[f.method] = (soma[f.method] || 0) + (Number(f.amount) || 0); }); });
+    (e.fiados || []).forEach(f => { const k = CATF[f.forma] || f.forma; soma[k] = (soma[k] || 0) + (Number(f.valor) || 0); fiado += Number(f.valor) || 0; });
+    const retiradas = (e.retiradas || []).reduce((s, x) => s + (Number(x.valor) || 0), 0);
+    const despDin = (e.despesas || []).filter(x => x.forma !== 'pix').reduce((s, x) => s + (Number(x.valor) || 0), 0);
+    const despPix = (e.despesas || []).filter(x => x.forma === 'pix').reduce((s, x) => s + (Number(x.valor) || 0), 0);
+    const troco = e.caixa && e.caixa.origem === 'offline' ? Number(e.caixa.troco) || 0 : 0;
+    const r2 = v => Math.round(v * 100) / 100;
+    const esperado = { dinheiro: r2(troco + (soma.dinheiro || 0) - retiradas - despDin), credito: r2(soma.credito || 0),
+                       debito: r2(soma.debito || 0), pix: r2((soma.pix || 0) - despPix) };
+    return { soma, total, fiado, retiradas, despDin, despPix, esperado };
+  }
+
+  // ── Impressão (impressora térmica escolhida na tela de venda) ──
+  function imprimir(linhasFn) {
+    const cfg = (ultimo && ultimo.config) || {};
+    if (!(window.electronAPI && window.electronAPI.printRaw) || !cfg.printer) return false;
+    const W = Number(cfg.cols) || 32, ESC = '\x1b', GS = '\x1d';
+    const tx = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e\n]/g, '?');
+    const col = (l, r) => { r = tx(r); l = tx(l).slice(0, W - r.length - 1); return l.padEnd(W - r.length) + r + '\n'; };
+    const ctr = t => { t = tx(t).slice(0, W); return ' '.repeat(Math.floor((W - t.length) / 2)) + t + '\n'; };
+    const sep = c => (c || '-').repeat(W) + '\n';
+    const lin = t => tx(t).slice(0, W) + '\n';
+    const Rp = v => 'R$' + (Number(v) || 0).toFixed(2);
+    let t = ESC + '@' + ESC + 'a\x00' + ESC + 'E\x01';
+    t += ctr(String(cfg.loja || ultimo.loja || 'Vendix').toUpperCase()) + sep('=');
+    t += linhasFn({ col, ctr, sep, lin, Rp, W });
+    t += '\n\n\n\n' + GS + 'V\x01';
+    let bin = ''; for (const ch of t) bin += String.fromCharCode(ch.charCodeAt(0) & 0xff);
+    window.electronAPI.printRaw('data:application/octet-stream;base64,' + btoa(bin), cfg.printer).catch(() => {});
+    return true;
+  }
+  const agora = () => { const d = new Date(); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR').slice(0, 5); };
+
+  function imprimirFechamento(e, cont, obs) {
+    const r = resumo(e), off = e.caixa.origem === 'offline';
+    imprimir(({ col, ctr, sep, lin, Rp }) => {
+      let t = ctr('FECHAMENTO DE CAIXA') + ctr('(SEM INTERNET)') + sep('=');
+      t += lin('Operador: ' + (e.nome || '')) + lin('Aberto: ' + hora(e.caixa.aberto_em)) + lin('Fechado: ' + agora()) + sep();
+      t += col('Vendas sem internet', String((e.vendas || []).length));
+      Object.keys(r.soma).forEach(k => { t += col('  ' + (NOMES[k] || k), Rp(r.soma[k])); });
+      if (r.fiado) t += col('  (fiado recebido)', Rp(r.fiado));
+      if (r.retiradas) t += col('Retiradas', '-' + Rp(r.retiradas));
+      if (r.despDin) t += col('Despesas dinheiro', '-' + Rp(r.despDin));
+      if (r.despPix) t += col('Despesas pix', '-' + Rp(r.despPix));
+      t += sep();
+      if (off) {
+        t += col('Troco inicial', Rp(e.caixa.troco)) + sep() + ctr('CONFERENCIA');
+        ['dinheiro', 'credito', 'debito', 'pix'].forEach(k => {
+          const c = Number(cont[k]) || 0, esp = r.esperado[k];
+          if (c || esp) t += col(NOMES[k], Rp(c)) + col('  esperado / dif.', Rp(esp) + ' / ' + Rp(c - esp));
+        });
+      } else {
+        t += ctr('VALORES CONTADOS');
+        ['dinheiro', 'credito', 'debito', 'pix'].forEach(k => { const c = Number(cont[k]) || 0; if (c) t += col(NOMES[k], Rp(c)); });
+        t += sep() + lin('Conferencia completa no sistema') + lin('quando a internet voltar.');
+      }
+      if (obs) t += sep() + lin('Obs: ' + obs);
+      t += '\n' + sep() + ctr('Assinatura') ;
+      return t;
+    });
+  }
+
   async function carregar() {
     const e = await V.estado();
     if (!e) { V.ir('sair'); return; }
@@ -119,21 +208,23 @@
       (c.origem === 'offline' ? 'Aberto sem internet em ' + hora(c.aberto_em) + ' · troco ' + R(c.troco)
                               : 'Caixa aberto com internet' + (c.aberto_em ? ' em ' + hora(c.aberto_em) : '') +
                                 '.<br>Abaixo só as vendas feitas sem internet; as de antes já estão no sistema.');
-    const soma = {}; let total = 0;
-    (e.vendas || []).forEach(v => {
-      total += Number(v.total) || 0;
-      (v.formas || []).forEach(f => { soma[f.method] = (soma[f.method] || 0) + (Number(f.amount) || 0); });
-    });
-    const CATF = { dinheiro: 'dinheiro', pix: 'pix', credito: 'credito', debito: 'debito' };
-    let totFiado = 0;
-    (e.fiados || []).forEach(f => { soma[CATF[f.forma] || f.forma] = (soma[CATF[f.forma] || f.forma] || 0) + (Number(f.valor) || 0); totFiado += Number(f.valor) || 0; });
+    ultimo = e;
+    const r = resumo(e);
     let html = `<tr><td>Vendas sem internet (no caixa)</td><td>${(e.vendas || []).length}</td></tr>`;
-    if ((e.fiados || []).length) html += `<tr><td>Fiado recebido (${e.fiados.length})</td><td>${R(totFiado)}</td></tr>`;
-    Object.keys(soma).forEach(k => { html += `<tr><td>${NOMES[k] || k}</td><td>${R(soma[k])}</td></tr>`; });
-    if (c.origem === 'offline') html += `<tr><td>Troco inicial</td><td>${R(c.troco)}</td></tr>`;
-    html += `<tr class="total"><td>Total vendido sem internet</td><td>${R(total)}</td></tr>`;
-    if (totFiado) html += `<tr class="total"><td>+ Fiado recebido</td><td>${R(totFiado)}</td></tr>`;
+    Object.keys(r.soma).forEach(k => { html += `<tr><td>${NOMES[k] || k}</td><td>${R(r.soma[k])}</td></tr>`; });
+    if (r.fiado) html += `<tr><td>Fiado recebido (${e.fiados.length}) — já somado acima</td><td>${R(r.fiado)}</td></tr>`;
+    if (r.retiradas) html += `<tr class="menos"><td>Retiradas (${e.retiradas.length})</td><td>- ${R(r.retiradas)}</td></tr>`;
+    if (r.despDin) html += `<tr class="menos"><td>Despesas em dinheiro</td><td>- ${R(r.despDin)}</td></tr>`;
+    if (r.despPix) html += `<tr class="menos"><td>Despesas no Pix</td><td>- ${R(r.despPix)}</td></tr>`;
+    if (c.origem === 'offline') {
+      html += `<tr><td>Troco inicial</td><td>${R(c.troco)}</td></tr>`;
+      html += `<tr class="total"><td>Dinheiro esperado na gaveta</td><td>${R(r.esperado.dinheiro)}</td></tr>`;
+    }
+    html += `<tr class="total"><td>Total vendido sem internet</td><td>${R(r.total)}</td></tr>`;
     document.getElementById('tabela').innerHTML = html;
+    const sel = document.getElementById('categoria');
+    if (!sel.options.length) sel.innerHTML = '<option value="">— Selecione —</option>' +
+      (e.categorias || ['Outros']).map(x => `<option>${String(x).replace(/</g, '&lt;')}</option>`).join('');
     const ents = e.entregas || [];
     document.getElementById('cardEntregas').hidden = !ents.length;
     const esc = t => String(t || '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -159,11 +250,38 @@
     ev.preventDefault();
     if (!confirm('Fechar o caixa agora?')) return;
     const f = ev.target;
-    const r = await V.fecharCaixa({ dinheiro: f.dinheiro.value, credito: f.credito.value, debito: f.debito.value, pix: f.pix.value },
-                                  f.obs.value);
+    const n = v => parseFloat(String(v || '0').replace(/\./g, '').replace(',', '.')) || 0;
+    const cont = { dinheiro: n(f.dinheiro.value), credito: n(f.credito.value), debito: n(f.debito.value), pix: n(f.pix.value) };
+    const antes = await V.estado();
+    const r = await V.fecharCaixa(cont, f.obs.value);
     if (!r.ok) { msg('erroFechar', r.erro); return; }
+    imprimirFechamento(antes, cont, f.obs.value);
     f.reset();
     msg('okmsg', 'Caixa fechado. Ele será enviado ao sistema quando a internet voltar.');
+    carregar();
+  });
+  const valorBr = v => String(v || '').replace(/\./g, '').replace(',', '.');
+  document.getElementById('formRetirada').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const f = ev.target;
+    const r = await V.retirada(valorBr(f.valor.value), f.motivo.value);
+    if (!r.ok) { msg('erroRetirada', r.erro); return; }
+    const valor = Number(valorBr(f.valor.value)), motivo = f.motivo.value;
+    imprimir(({ col, ctr, sep, lin, Rp }) => ctr('RETIRADA (SANGRIA)') + ctr('(SEM INTERNET)') + sep('=') + col('Valor', Rp(valor))
+      + lin('Motivo: ' + motivo) + lin('Operador: ' + (ultimo.nome || '')) + lin(agora()) + '\n\n' + sep() + ctr('Assinatura'));
+    f.reset(); msg('erroRetirada', ''); msg('okmsg', 'Retirada registrada. Será enviada quando a internet voltar.');
+    carregar();
+  });
+  document.getElementById('formDespesa').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const f = ev.target;
+    const r = await V.despesa(valorBr(f.valor.value), f.categoria.value, f.descricao.value, f.forma.value);
+    if (!r.ok) { msg('erroDespesa', r.erro); return; }
+    const valor = Number(valorBr(f.valor.value)), cat = f.categoria.value, desc = f.descricao.value, forma = f.forma.value;
+    imprimir(({ col, ctr, sep, lin, Rp }) => ctr('DESPESA') + ctr('(SEM INTERNET)') + sep('=') + col('Valor', Rp(valor))
+      + lin('Categoria: ' + cat) + (desc ? lin('Desc.: ' + desc) : '') + lin('Pago com: ' + (forma === 'pix' ? 'Pix' : 'Dinheiro'))
+      + lin('Operador: ' + (ultimo.nome || '')) + lin(agora()));
+    f.reset(); msg('erroDespesa', ''); msg('okmsg', 'Despesa registrada. Será enviada quando a internet voltar.');
     carregar();
   });
   document.getElementById('irVenda').onclick = () => V.ir('venda');

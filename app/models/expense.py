@@ -28,3 +28,4 @@ class Expense(db.Model):
     payment_method   = db.Column(db.String(16), default='dinheiro')
     operator_name    = db.Column(db.String(128), nullable=True)
     created_at       = db.Column(db.DateTime, default=datetime.now)
+    client_uuid      = db.Column(db.String(40), nullable=True)   # lançada sem internet (programa)

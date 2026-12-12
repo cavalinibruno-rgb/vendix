@@ -2251,6 +2251,11 @@ window.fetch = function (url, opts) {
   if (SESSAO_OFF || navigator.onLine === false || (m[2] && decodeURIComponent(m[2]).startsWith('novo:'))) return local();
   return _fetchRede.apply(this, arguments).then(r => (r.status >= 500 ? local() : r)).catch(local);
 };
+// Programa: informa impressora, largura da notinha e loja (a tela do caixa sem internet imprime com isso)
+if (window.vendixOffline && window.vendixOffline.config) {
+  window.vendixOffline.config({ printer: localStorage.getItem('vendix_printer') || '', cols: {{ current_user.tenant.recibo_cols or 32 }},
+                                loja: {{ (current_user.tenant.store_name or 'Vendix')|tojson }} }).catch(() => {});
+}
 // Sem internet (login do programa): já carrega a lista guardada, para a busca ser instantânea
 if (SESSAO_OFF) setTimeout(clientesGuardados, 0);
 // Programa (Electron), com internet: mantém a lista de clientes guardada (no máximo a cada 3 min)
@@ -2716,7 +2721,7 @@ function getPrinterSelecionada() {
       btn.className = 'btn btn-outline-secondary w-100 text-start mb-1';
       btn.innerHTML = `<i class="bi bi-printer me-2"></i>${nome}`;
       btn.onclick = () => {
-        localStorage.setItem('vendix_printer', nome);
+        localStorage.setItem('vendix_printer', nome); if (window.vendixOffline && window.vendixOffline.config) window.vendixOffline.config({ printer: nome }).catch(() => {});
         bootstrap.Modal.getInstance(document.getElementById('modalImpressora')).hide();
         resolve(nome);
       };

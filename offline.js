@@ -63,6 +63,9 @@ function instalar(win, BASE) {
   function atualizarCaixaServidor(info) {
     if (!info || !info.chave || !('caixa' in info)) return;
     const d = ler();
+    if (Array.isArray(info.categorias) && JSON.stringify(d.categorias) !== JSON.stringify(info.categorias)) {
+      d.categorias = info.categorias; try { gravar(d); } catch (_) {}
+    }
     if (eventosDe(d, info.chave).length) return;        // há registros sem internet ainda não enviados
     const c = info.caixa ? { ref: String(info.caixa.id), origem: 'servidor', troco: info.caixa.troco || 0,
                              aberto_em: info.caixa.aberto_em || '', entregas: info.caixa.entregas || [] } : null;
@@ -75,12 +78,13 @@ function instalar(win, BASE) {
     const d = ler();
     const caixa = caixaDe(d, sessao.chave);
     return Object.assign({ nome: sessao.nome, loja: sessao.loja, chave: sessao.chave, caixa,
-                           pendentes: eventosDe(d, sessao.chave).length }, resumoCaixa(d, sessao.chave, caixa));
+                           pendentes: eventosDe(d, sessao.chave).length, categorias: d.categorias || ['Outros'],
+                           config: d.config || {} }, resumoCaixa(d, sessao.chave, caixa));
   });
 
   // Vendas que contam no caixa (entrega só depois de entregue) e entregas em andamento
   function resumoCaixa(d, ch, caixa) {
-    if (!caixa) return { vendas: [], entregas: [], fiados: [] };
+    if (!caixa) return { vendas: [], entregas: [], fiados: [], retiradas: [], despesas: [] };
     const evs = eventosDe(d, ch);
     const entregues = new Set(evs.filter(e => e.tipo === 'entregue').map(e => e.venda_ref));
     const doCaixa = evs.filter(e => e.tipo === 'venda' && e.caixa_ref === caixa.ref);
@@ -93,7 +97,11 @@ function instalar(win, BASE) {
       .concat(entregas.filter(e => e.entregue && !e.sem_internet).map(e => ({ total: e.total, formas: e.formas })));
     const fiados = evs.filter(e => e.tipo === 'fiado' && e.caixa_ref === caixa.ref)
       .map(e => ({ cliente: e.cliente || '', valor: e.valor, forma: e.forma, em: e.em }));
-    return { vendas, entregas, fiados };
+    const retiradas = evs.filter(e => e.tipo === 'retirada' && e.caixa_ref === caixa.ref)
+      .map(e => ({ valor: e.valor, motivo: e.motivo, em: e.em }));
+    const despesas = evs.filter(e => e.tipo === 'despesa' && e.caixa_ref === caixa.ref)
+      .map(e => ({ valor: e.valor, categoria: e.categoria, descricao: e.descricao, forma: e.forma, em: e.em }));
+    return { vendas, entregas, fiados, retiradas, despesas };
   }
 
   ipcMain.handle('offline-entregue', (_e, ref) => {
@@ -109,6 +117,35 @@ function instalar(win, BASE) {
   });
 
   // Movimento do fiado de um cliente ainda não enviado (compras na Conta e recebimentos)
+  // Retirada (sangria) e despesa pagas pelo caixa
+  function movCaixa(tipo, dados) {
+    if (!sessao) return { ok: false, erro: 'Entre novamente.' };
+    const d = ler();
+    const c = caixaDe(d, sessao.chave);
+    if (!c) return { ok: false, erro: 'Nenhum caixa aberto.' };
+    const v = Math.round((parseFloat(String(dados.valor || '0').replace(',', '.')) || 0) * 100) / 100;
+    if (v <= 0) return { ok: false, erro: 'Informe um valor válido.' };
+    const ev = Object.assign({ tipo, uuid: novoId(), caixa_ref: c.ref, valor: v, em: agoraIso() }, dados.extra);
+    registrar(d, sessao.chave, ev);
+    gravar(d);
+    return { ok: true, em: ev.em };
+  }
+  ipcMain.handle('offline-retirada', (_e, valor, motivo) => {
+    if (!String(motivo || '').trim()) return { ok: false, erro: 'Informe o motivo da retirada.' };
+    return movCaixa('retirada', { valor, extra: { motivo: String(motivo).trim().slice(0, 256) } });
+  });
+  ipcMain.handle('offline-despesa', (_e, valor, categoria, descricao, forma) => {
+    if (!String(categoria || '').trim()) return { ok: false, erro: 'Selecione a categoria.' };
+    return movCaixa('despesa', { valor, extra: { categoria: String(categoria).slice(0, 64), descricao: String(descricao || '').slice(0, 256),
+                                                 forma: forma === 'pix' ? 'pix' : 'dinheiro' } });
+  });
+  // Impressora e largura da notinha (a tela de venda informa; a tela do caixa usa para imprimir)
+  ipcMain.handle('offline-config', (_e, cfg) => {
+    const d = ler(); const novo = Object.assign({}, d.config || {}, cfg || {});
+    if (JSON.stringify(novo) !== JSON.stringify(d.config || {})) { d.config = novo; gravar(d); }
+    return true;
+  });
+
   ipcMain.handle('offline-fiado-cliente', (_e, customer_ref) => {
     if (!sessao) return { compras: 0, recebido: 0 };
     const ref = String(customer_ref), evs = eventosDe(ler(), sessao.chave);

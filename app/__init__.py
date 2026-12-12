@@ -104,6 +104,10 @@ def _run_migrations(db):
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_customers_tenant_client_uuid ON customers (tenant_id, client_uuid)",
         "ALTER TABLE customer_addresses ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
         "ALTER TABLE account_payments ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
+        "ALTER TABLE cash_withdrawals ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_withdraw_tenant_client_uuid ON cash_withdrawals (tenant_id, client_uuid)",
+        "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_expenses_tenant_client_uuid ON expenses (tenant_id, client_uuid)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_accpay_tenant_client_uuid ON account_payments (tenant_id, client_uuid)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_custaddr_tenant_client_uuid ON customer_addresses (tenant_id, client_uuid)",
         """CREATE TABLE IF NOT EXISTS expenses (
