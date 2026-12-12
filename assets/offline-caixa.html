@@ -33,6 +33,10 @@
     .total td { border: 0; font-size: 1.05rem; color: #c9a84c; }
     .erro { display: none; margin-top: 12px; background: rgba(220,53,69,.18); border: 1px solid #dc3545; color: #ffb3bb;
             padding: 9px 12px; border-radius: 8px; font-size: .9rem; }
+    .ent { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+    .ent .d { flex: 1; font-size: .9rem; } .ent .d b { color: #fff; } .ent .d span { color: #b8c0cc; font-size: .82rem; }
+    .ent button { padding: 8px 10px; font-size: .85rem; }
+    .feita { color: #7ee2a8; font-size: .85rem; font-weight: 700; }
     .ok { background: rgba(25,135,84,.2); border: 1px solid #198754; color: #a3e4c1; padding: 10px 12px;
           border-radius: 8px; font-size: .9rem; margin-bottom: 14px; display: none; }
     [hidden] { display: none !important; }
@@ -64,6 +68,11 @@
       <div class="muted" id="infoCaixa"></div>
       <table id="tabela"></table>
       <div class="acoes"><button class="ouro" id="irVenda" type="button">Ir para a venda</button></div>
+    </div>
+    <div class="card" id="cardEntregas" hidden>
+      <h2>Entregas em andamento</h2>
+      <div class="muted">Quando o motoboy voltar, marque como entregue. A entrega só entra no caixa depois disso.</div>
+      <div id="listaEntregas"></div>
     </div>
     <form class="card" id="fechar">
       <h2>Fechar caixa</h2>
@@ -115,11 +124,24 @@
       total += Number(v.total) || 0;
       (v.formas || []).forEach(f => { soma[f.method] = (soma[f.method] || 0) + (Number(f.amount) || 0); });
     });
-    let html = `<tr><td>Vendas sem internet</td><td>${(e.vendas || []).length}</td></tr>`;
+    let html = `<tr><td>Vendas sem internet (no caixa)</td><td>${(e.vendas || []).length}</td></tr>`;
     Object.keys(soma).forEach(k => { html += `<tr><td>${NOMES[k] || k}</td><td>${R(soma[k])}</td></tr>`; });
     if (c.origem === 'offline') html += `<tr><td>Troco inicial</td><td>${R(c.troco)}</td></tr>`;
     html += `<tr class="total"><td>Total vendido sem internet</td><td>${R(total)}</td></tr>`;
     document.getElementById('tabela').innerHTML = html;
+    const ents = e.entregas || [];
+    document.getElementById('cardEntregas').hidden = !ents.length;
+    const esc = t => String(t || '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    document.getElementById('listaEntregas').innerHTML = ents.map(x => `
+      <div class="ent"><div class="d"><b>${esc(x.cliente) || 'Cliente'}</b> · ${R(x.total)}<br><span>${esc(x.endereco)}</span></div>
+        ${x.entregue ? '<div class="feita">&#10003; Entregue</div>'
+                     : `<button class="ouro" type="button" data-ref="${esc(x.ref)}">Marcar como entregue</button>`}</div>`).join('');
+    document.querySelectorAll('#listaEntregas button[data-ref]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      const r = await V.entregue(b.dataset.ref);
+      if (!r.ok) { alert(r.erro); b.disabled = false; return; }
+      carregar();
+    });
   }
 
   document.getElementById('abrir').addEventListener('submit', async ev => {

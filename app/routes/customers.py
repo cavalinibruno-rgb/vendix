@@ -298,6 +298,33 @@ def api_buscar():
     } for c in customers])
 
 
+# ── Todos os clientes com endereços (programa guarda para vender sem internet) ──
+@customers_bp.route('/api/offline')
+@login_required
+def api_offline():
+    bairros = {n.id: n for n in Neighborhood.query.filter_by(tenant_id=tid()).all()}
+    extras = {}
+    for e in CustomerAddress.query.filter_by(tenant_id=tid()).order_by(CustomerAddress.created_at).all():
+        n = bairros.get(e.neighborhood_id)
+        extras.setdefault(e.customer_id, []).append({
+            'id': e.id, 'label': e.label or 'Endereço', 'address': e.address or '',
+            'neighborhood_id': e.neighborhood_id, 'neighborhood_name': n.name if n else '',
+            'delivery_fee': n.delivery_fee if n else (e.delivery_fee or 0),
+        })
+    out = []
+    for c in Customer.query.filter_by(tenant_id=tid()).all():
+        n = bairros.get(c.neighborhood_id)
+        out.append({
+            'id': c.id, 'uuid': c.client_uuid, 'name': c.name, 'phone': c.phone or '',
+            'address': c.address or '', 'address_number': c.address_number or '', 'address_ref': c.address_ref or '',
+            'neighborhood_id': c.neighborhood_id,
+            'neighborhood_name': c.bairro or (n.name if n else ''),
+            'delivery_fee': c.delivery_fee or 0,
+            'extras': extras.get(c.id, []),
+        })
+    return jsonify(out)
+
+
 # ── Endereços de entrega do cliente ──────────────────
 @customers_bp.route('/<int:customer_id>/enderecos')
 @login_required

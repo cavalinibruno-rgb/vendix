@@ -100,6 +100,10 @@ def _run_migrations(db):
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_sales_tenant_client_uuid ON sales (tenant_id, client_uuid)",
         "ALTER TABLE cash_registers ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_cash_tenant_client_uuid ON cash_registers (tenant_id, client_uuid)",
+        "ALTER TABLE customers ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_customers_tenant_client_uuid ON customers (tenant_id, client_uuid)",
+        "ALTER TABLE customer_addresses ADD COLUMN IF NOT EXISTS client_uuid VARCHAR(40)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_custaddr_tenant_client_uuid ON customer_addresses (tenant_id, client_uuid)",
         """CREATE TABLE IF NOT EXISTS expenses (
             id SERIAL PRIMARY KEY,
             tenant_id INTEGER REFERENCES tenants(id) NOT NULL,

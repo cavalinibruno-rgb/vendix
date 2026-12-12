@@ -12,3 +12,4 @@ class CustomerAddress(db.Model):
     neighborhood_id = db.Column(db.Integer, db.ForeignKey('neighborhoods.id'), nullable=True)
     delivery_fee    = db.Column(db.Float, default=0)
     created_at      = db.Column(db.DateTime, default=datetime.now)
+    client_uuid     = db.Column(db.String(40), nullable=True)   # cadastrado sem internet (programa)

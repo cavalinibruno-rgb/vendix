@@ -134,6 +134,102 @@ def _fechar(ev):
     return {'ok': True, 'caixa_id': caixa.id}
 
 
+# ── Clientes e endereços cadastrados sem internet ──────────────────
+def _bairro(nid):
+    from app.models.customer import Neighborhood
+    try:
+        return Neighborhood.query.filter_by(id=int(nid), tenant_id=_tid()).first() if nid else None
+    except (TypeError, ValueError):
+        return None
+
+
+def cliente_por_ref(ref):
+    """'novo:<uuid>' → cliente cadastrado sem internet; número → cliente do servidor."""
+    from app.models.customer import Customer
+    ref = str(ref or '')
+    if ref.startswith('novo:'):
+        return Customer.query.filter_by(tenant_id=_tid(), client_uuid=ref[5:][:40]).first()
+    try:
+        return Customer.query.filter_by(tenant_id=_tid(), id=int(ref)).first()
+    except ValueError:
+        return None
+
+
+def garantir_cadastros(itens):
+    """Cria (uma vez só, pelo uuid) clientes e endereços cadastrados sem internet.
+    Devolve os uuids já existentes/criados."""
+    from app.models.customer import Customer
+    from app.models.customer_address import CustomerAddress
+    feitos = []
+    for it in (itens or [])[:500]:
+        u = _uuid(it.get('uuid'))
+        if not u:
+            continue
+        if it.get('tipo') == 'cliente':
+            if not Customer.query.filter_by(tenant_id=_tid(), client_uuid=u).first():
+                nome = str(it.get('name') or '').strip()[:128]
+                if not nome:
+                    continue
+                n = _bairro(it.get('neighborhood_id'))
+                db.session.add(Customer(
+                    tenant_id=_tid(), client_uuid=u, name=nome, phone=str(it.get('phone') or '').strip()[:32],
+                    cep=str(it.get('cep') or '').strip()[:9], address=str(it.get('address') or '').strip()[:256],
+                    neighborhood_id=n.id if n else None, delivery_fee=n.delivery_fee if n else 0,
+                ))
+                db.session.commit()
+            feitos.append(u)
+        elif it.get('tipo') == 'endereco':
+            if not CustomerAddress.query.filter_by(tenant_id=_tid(), client_uuid=u).first():
+                c = cliente_por_ref(it.get('customer_ref'))
+                if not c:
+                    continue                       # cliente ainda não existe: tenta na próxima
+                n = _bairro(it.get('neighborhood_id'))
+                db.session.add(CustomerAddress(
+                    tenant_id=_tid(), customer_id=c.id, client_uuid=u,
+                    label=(str(it.get('label') or '').strip() or 'Endereço')[:64],
+                    address=str(it.get('address') or '').strip()[:256],
+                    neighborhood_id=n.id if n else None, delivery_fee=n.delivery_fee if n else 0,
+                ))
+                db.session.commit()
+            feitos.append(u)
+    return feitos
+
+
+@offline_bp.route('/cadastros', methods=['POST'])
+@login_required
+def cadastros():
+    data = request.get_json(silent=True) or {}
+    try:
+        return jsonify({'feitos': garantir_cadastros(data.get('itens'))})
+    except Exception as e:   # noqa: BLE001
+        db.session.rollback()
+        return jsonify({'feitos': [], 'erro': str(e)}), 500
+
+
+def _entregue(ev):
+    """Entrega marcada como entregue sem internet (venda feita sem internet ou do servidor)."""
+    from app.models.sale import Sale
+    ref = str(ev.get('venda_ref') or '')
+    if ref.startswith('id:'):
+        try:
+            s = Sale.query.filter_by(tenant_id=_tid(), id=int(ref[3:])).first()
+        except ValueError:
+            s = None
+    else:
+        s = Sale.query.filter_by(tenant_id=_tid(), client_uuid=ref[:40]).first()
+    if not s:
+        return {'erro': 'Entrega não encontrada.'}
+    if s.status != 'confirmed':
+        return {'ok': True, 'cancelada': True}
+    quando = _hora(ev.get('em'))
+    if s.dispatched_at is None:
+        s.dispatched_at = quando
+    if s.delivered_at is None:
+        s.delivered_at = quando
+    db.session.commit()
+    return {'ok': True, 'sale_id': s.id}
+
+
 @offline_bp.route('/sincronizar', methods=['POST'])
 @login_required
 def sincronizar():
@@ -146,7 +242,7 @@ def sincronizar():
     for ev in (data.get('eventos') or [])[:500]:
         tipo = ev.get('tipo')
         try:
-            r = {'abrir': _abrir, 'venda': _venda, 'fechar': _fechar}.get(tipo, lambda e: {'erro': 'tipo inválido'})(ev)
+            r = {'abrir': _abrir, 'venda': _venda, 'fechar': _fechar, 'entregue': _entregue}.get(tipo, lambda e: {'erro': 'tipo inválido'})(ev)
         except Exception as e:   # noqa: BLE001
             db.session.rollback()
             r = {'erro': str(e)}
@@ -156,6 +252,25 @@ def sincronizar():
             erro = {'uuid': ev.get('uuid'), 'tipo': tipo, 'erro': r.get('erro')}
             break
     return jsonify({'feitos': feitos, 'erro': erro})
+
+
+def _entregas_pendentes(caixa):
+    """Entregas deste caixa ainda não concluídas (para marcar como entregue sem internet)."""
+    from app.models.sale import Sale
+    from app.routes.cash import _METODO_CAT
+    out = []
+    for s in Sale.query.filter(Sale.tenant_id == caixa.tenant_id, Sale.cash_register_id == caixa.id,
+                               Sale.status == 'confirmed', Sale.delivery_mode == 'entrega',
+                               Sale.delivered_at == None).limit(100).all():   # noqa: E711
+        try:
+            ent = json.loads(s.payment_entries) if s.payment_entries else []
+        except (TypeError, ValueError):
+            ent = []
+        formas = ([{'method': _METODO_CAT.get(e.get('method'), e.get('method')), 'amount': float(e.get('amount') or 0)} for e in ent]
+                  or [{'method': _METODO_CAT.get(s.payment_method, s.payment_method), 'amount': float(s.total or 0)}])
+        out.append({'id': s.id, 'cliente': s.customer.name if s.customer else '', 'endereco': s.delivery_address or '',
+                    'total': float(s.total or 0), 'formas': formas})
+    return out
 
 
 def meta_usuario():
@@ -173,7 +288,8 @@ def meta_usuario():
             from app.routes.cash import caixa_aberto
             c = caixa_aberto()
             info['caixa'] = {'id': c.id, 'troco': c.opening_amount or 0,
-                             'aberto_em': c.opened_at.isoformat(timespec='seconds') if c.opened_at else ''} if c else None
+                             'aberto_em': c.opened_at.isoformat(timespec='seconds') if c.opened_at else '',
+                             'entregas': _entregas_pendentes(c)} if c else None
         return info
     except Exception:   # noqa: BLE001 — nunca quebra a página
         return None

@@ -65,7 +65,7 @@ function instalar(win, BASE) {
     const d = ler();
     if (eventosDe(d, info.chave).length) return;        // há registros sem internet ainda não enviados
     const c = info.caixa ? { ref: String(info.caixa.id), origem: 'servidor', troco: info.caixa.troco || 0,
-                             aberto_em: info.caixa.aberto_em || '' } : null;
+                             aberto_em: info.caixa.aberto_em || '', entregas: info.caixa.entregas || [] } : null;
     const antes = JSON.stringify(caixaDe(d, info.chave));
     if (antes !== JSON.stringify(c)) { setCaixa(d, info.chave, c); try { gravar(d); } catch (_) {} }
   }
@@ -74,10 +74,36 @@ function instalar(win, BASE) {
     if (!sessao) return null;
     const d = ler();
     const caixa = caixaDe(d, sessao.chave);
-    const vendas = caixa ? eventosDe(d, sessao.chave).filter(e => e.tipo === 'venda' && e.caixa_ref === caixa.ref) : [];
-    return { nome: sessao.nome, loja: sessao.loja, chave: sessao.chave, caixa,
-             vendas: vendas.map(v => ({ em: v.em, total: v.total, formas: v.formas })),
-             pendentes: eventosDe(d, sessao.chave).length };
+    return Object.assign({ nome: sessao.nome, loja: sessao.loja, chave: sessao.chave, caixa,
+                           pendentes: eventosDe(d, sessao.chave).length }, resumoCaixa(d, sessao.chave, caixa));
+  });
+
+  // Vendas que contam no caixa (entrega só depois de entregue) e entregas em andamento
+  function resumoCaixa(d, ch, caixa) {
+    if (!caixa) return { vendas: [], entregas: [] };
+    const evs = eventosDe(d, ch);
+    const entregues = new Set(evs.filter(e => e.tipo === 'entregue').map(e => e.venda_ref));
+    const doCaixa = evs.filter(e => e.tipo === 'venda' && e.caixa_ref === caixa.ref);
+    const ehEntrega = v => v.venda && v.venda.delivery_mode === 'entrega';
+    const entregas = doCaixa.filter(ehEntrega).map(v => ({ ref: v.uuid, cliente: v.cliente || '', endereco: (v.venda.delivery_address || ''),
+                                                            total: v.total, formas: v.formas, entregue: entregues.has(v.uuid), sem_internet: true }))
+      .concat((caixa.entregas || []).map(e => ({ ref: 'id:' + e.id, cliente: e.cliente || '', endereco: e.endereco || '',
+                                                 total: e.total, formas: e.formas, entregue: entregues.has('id:' + e.id) })));
+    const vendas = doCaixa.filter(v => !ehEntrega(v) || entregues.has(v.uuid)).map(v => ({ em: v.em, total: v.total, formas: v.formas }))
+      .concat(entregas.filter(e => e.entregue && !e.sem_internet).map(e => ({ total: e.total, formas: e.formas })));
+    return { vendas, entregas };
+  }
+
+  ipcMain.handle('offline-entregue', (_e, ref) => {
+    if (!sessao) return { ok: false, erro: 'Entre novamente.' };
+    const d = ler();
+    const caixa = caixaDe(d, sessao.chave);
+    const e = resumoCaixa(d, sessao.chave, caixa).entregas.find(x => x.ref === ref);
+    if (!e) return { ok: false, erro: 'Entrega não encontrada.' };
+    if (e.entregue) return { ok: true };
+    registrar(d, sessao.chave, { tipo: 'entregue', uuid: novoId(), venda_ref: ref, em: agoraIso() });
+    gravar(d);
+    return { ok: true };
   });
 
   ipcMain.handle('offline-abrir-caixa', (_e, troco) => {
@@ -96,6 +122,8 @@ function instalar(win, BASE) {
     const d = ler();
     const c = caixaDe(d, sessao.chave);
     if (!c) return { ok: false, erro: 'Nenhum caixa aberto.' };
+    const pend = resumoCaixa(d, sessao.chave, c).entregas.filter(x => !x.entregue).length;
+    if (pend) return { ok: false, erro: `Há ${pend} entrega(s) em andamento. Marque como entregue antes de fechar o caixa.` };
     const n = v => Math.round((parseFloat(String(v || '0').replace(',', '.')) || 0) * 100) / 100;
     const cont = { dinheiro: n(contado.dinheiro), credito: n(contado.credito), debito: n(contado.debito), pix: n(contado.pix) };
     registrar(d, sessao.chave, { tipo: 'fechar', uuid: novoId(), caixa_ref: c.ref, contado: cont, obs: String(obs || '').slice(0, 500), em: agoraIso() });
@@ -113,7 +141,8 @@ function instalar(win, BASE) {
     if (!ref) return { ok: false, erro: 'Caixa fechado. Abra o caixa para vender.' };
     const uuid = (venda && venda.client_uuid) || novoId();
     if (eventosDe(d, sessao.chave).some(e => e.uuid === uuid)) return { ok: true, repetida: true };
-    registrar(d, sessao.chave, { tipo: 'venda', uuid, caixa_ref: ref, em: (extra && extra.em) || agoraIso(), venda, total, formas });
+    registrar(d, sessao.chave, { tipo: 'venda', uuid, caixa_ref: ref, em: (extra && extra.em) || agoraIso(), venda, total, formas,
+                                 cliente: (extra && extra.cliente) || '' });
     gravar(d);
     return { ok: true };
   });

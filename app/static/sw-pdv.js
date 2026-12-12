@@ -3,7 +3,7 @@
 // Com internet: a página e os dados vêm do servidor como sempre (a cópia guardada só é usada se a rede falhar).
 const CACHE = 'pdv-offline-v2';  // (não mudar à toa: trocar apaga as cópias guardadas)
 const PDV = '/vendas/nova';
-const DADOS = ['/produtos/api/todos', '/clientes/bairros/api', '/vale/api/funcionarios'];
+const DADOS = ['/produtos/api/todos', '/clientes/bairros/api', '/vale/api/funcionarios', '/clientes/api/offline'];
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => {

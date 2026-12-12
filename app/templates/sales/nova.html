@@ -2170,6 +2170,97 @@ let _sincronizando = false;
 // Tela aberta pelo LOGIN SEM INTERNET do programa (?u=): caixa e vendas ficam no computador
 const SESSAO_OFF = /[?&]u=/.test(location.search) && !!(window.vendixOffline && window.vendixOffline.venda);
 
+// ── Clientes sem internet ─────────────────────────────
+// Com internet nada muda. Sem internet, a busca de cliente, os endereços e o cadastro de
+// cliente/endereço são respondidos por este computador; os cadastros novos sobem depois.
+const CAD_KEY = 'vendix_cadastros_offline_{{ current_user.tenant_id }}_{{ current_user.id }}';
+function lerCadastros() { try { return JSON.parse(localStorage.getItem(CAD_KEY) || '[]'); } catch (e) { return []; } }
+function gravarCadastros(l) { localStorage.setItem(CAD_KEY, JSON.stringify(l)); }
+const _fetchRede = window.fetch;
+let _clientesGuardados = null;
+async function clientesGuardados() {
+  if (!_clientesGuardados) {
+    try { const r = await _fetchRede('/clientes/api/offline'); _clientesGuardados = r.ok ? await r.json() : []; }
+    catch (_) { _clientesGuardados = []; }
+  }
+  // junta os cadastrados sem internet (ainda não enviados)
+  const lista = _clientesGuardados.map(c => Object.assign({}, c, { extras: (c.extras || []).slice() }));
+  const cad = lerCadastros();
+  cad.filter(x => x.tipo === 'cliente' && !lista.some(c => c.uuid === x.uuid)).forEach(x => {
+    const b = (typeof bairros !== 'undefined' ? bairros : []).find(n => String(n.id) === String(x.neighborhood_id));
+    lista.push({ id: 'novo:' + x.uuid, uuid: x.uuid, name: x.name, phone: x.phone || '', address: x.address || '',
+                 address_number: '', address_ref: '', neighborhood_id: x.neighborhood_id || null,
+                 neighborhood_name: b ? b.name : '', delivery_fee: b ? b.delivery_fee : 0, extras: [] });
+  });
+  cad.filter(x => x.tipo === 'endereco').forEach(x => {
+    const c = lista.find(c => String(c.id) === String(x.customer_ref));
+    const b = (typeof bairros !== 'undefined' ? bairros : []).find(n => String(n.id) === String(x.neighborhood_id));
+    if (c) c.extras.push({ id: 'novo:' + x.uuid, label: x.label || 'Endereço', address: x.address || '',
+                           neighborhood_id: x.neighborhood_id || null, neighborhood_name: b ? b.name : '',
+                           delivery_fee: b ? b.delivery_fee : 0 });
+  });
+  return lista;
+}
+const _json = d => new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const _normCli = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+async function _clientesLocal(url, opts, m) {
+  const body = (() => { try { return JSON.parse((opts && opts.body) || '{}'); } catch (_) { return {}; } })();
+  const lista = await clientesGuardados();
+  const bairroDe = id => (typeof bairros !== 'undefined' ? bairros : []).find(n => String(n.id) === String(id));
+  if (m[1] === 'api/buscar') {
+    const q = _normCli(new URL(url, location.href).searchParams.get('q') || '');
+    const dig = q.replace(/\D/g, '');
+    return _json(lista.filter(c => _normCli(c.name).includes(q) || (dig && String(c.phone).replace(/\D/g, '').includes(dig)))
+      .slice(0, 10).map(c => { const o = Object.assign({}, c); delete o.extras; delete o.uuid; return o; }));
+  }
+  if (m[1] === 'api/criar') {
+    const nome = String(body.name || '').trim();
+    if (!nome) return new Response(JSON.stringify({ error: 'Nome é obrigatório.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+    const uuid = novoUuid(), b = bairroDe(body.neighborhood_id);
+    const cad = lerCadastros();
+    cad.push({ tipo: 'cliente', uuid, name: nome, phone: String(body.phone || '').trim(), cep: String(body.cep || '').trim(),
+               address: String(body.address || '').trim(), neighborhood_id: b ? b.id : null, em: new Date().toISOString() });
+    gravarCadastros(cad);
+    return _json({ id: 'novo:' + uuid, name: nome, phone: String(body.phone || '').trim(), address: String(body.address || '').trim(),
+                   neighborhood_id: b ? b.id : null, neighborhood_name: b ? b.name : '', delivery_fee: b ? b.delivery_fee : 0 });
+  }
+  const cid = decodeURIComponent(m[2] || '');
+  if (m[3]) {                                    // adicionar endereço
+    const uuid = novoUuid(), b = bairroDe(body.neighborhood_id);
+    const cad = lerCadastros();
+    cad.push({ tipo: 'endereco', uuid, customer_ref: cid, label: String(body.label || '').trim() || 'Endereço',
+               address: String(body.address || '').trim(), neighborhood_id: b ? b.id : null, em: new Date().toISOString() });
+    gravarCadastros(cad);
+    return _json({ id: 'novo:' + uuid, label: String(body.label || '').trim() || 'Endereço', address: String(body.address || '').trim(),
+                   neighborhood_id: b ? b.id : null, neighborhood_name: b ? b.name : '', delivery_fee: b ? b.delivery_fee : 0 });
+  }
+  const c = lista.find(x => String(x.id) === cid);   // endereços do cliente
+  if (!c) return _json([]);
+  const out = [];
+  if (c.address || c.neighborhood_id) out.push({ id: 0, label: 'Endereço principal', address: c.address || '',
+    address_number: c.address_number || '', address_ref: c.address_ref || '', neighborhood_id: c.neighborhood_id,
+    neighborhood_name: c.neighborhood_name || '', delivery_fee: c.delivery_fee || 0 });
+  return _json(out.concat(c.extras || []));
+}
+window.fetch = function (url, opts) {
+  const u = typeof url === 'string' ? url : ((url && url.url) || '');
+  let path = u; try { const x = new URL(u, location.href); if (x.origin === location.origin) path = x.pathname + x.search; } catch (_) {}
+  const m = path.match(/^\/clientes\/(api\/buscar|api\/criar|([^\/?]+)\/enderecos(\/adicionar)?)(\?|$)/);
+  if (!m || (m[2] && m[2] === 'api')) return _fetchRede.apply(this, arguments);
+  const local = () => _clientesLocal(path, opts, m);
+  if (SESSAO_OFF || navigator.onLine === false || (m[2] && decodeURIComponent(m[2]).startsWith('novo:'))) return local();
+  return _fetchRede.apply(this, arguments).then(r => (r.status >= 500 ? local() : r)).catch(local);
+};
+// Sem internet (login do programa): já carrega a lista guardada, para a busca ser instantânea
+if (SESSAO_OFF) setTimeout(clientesGuardados, 0);
+// Programa (Electron), com internet: mantém a lista de clientes guardada (no máximo a cada 10 min)
+if (!SESSAO_OFF && window.vendixOffline) {
+  const k = 'vendix_clientes_guardados_em', t = +localStorage.getItem(k) || 0;
+  if (Date.now() - t > 600000) {
+    setTimeout(() => _fetchRede('/clientes/api/offline').then(r => { if (r.ok) localStorage.setItem(k, String(Date.now())); }).catch(() => {}), 4000);
+  }
+}
+
 function novoUuid() {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
   return 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
@@ -2261,6 +2352,8 @@ if (SESSAO_OFF) {
 }
 
 function enviarVenda(payload, ms) {
+  const cad = lerCadastros();
+  if (cad.length) payload._cadastros = cad;                    // cliente/endereço cadastrados sem internet
   if (SESSAO_OFF) return Promise.resolve({ offline: true });   // modo sem internet do programa
   if (navigator.onLine === false) return Promise.resolve({ offline: true });  // sem rede: não espera
   const ctrl = window.AbortController ? new AbortController() : null;
@@ -2289,7 +2382,8 @@ function _formasDaVenda(payload, total) {
 async function vendaOffline(payload) {
   const total = getTotal();
   if (SESSAO_OFF) {
-    const r = await window.vendixOffline.venda(payload, total, _formasDaVenda(payload, total));
+    const r = await window.vendixOffline.venda(payload, total, _formasDaVenda(payload, total),
+                                               { cliente: clienteAtual ? clienteAtual.name : '' });
     if (!r || !r.ok) {
       aviso((r && r.erro) || 'Não foi possível guardar a venda.');
       const b = document.getElementById('btnFinalizar');
@@ -2298,8 +2392,9 @@ async function vendaOffline(payload) {
     }
     aplicarFilaNoEstoque(todosProds, [payload]);
     const itens = carrinho.map(i => ({ name: i.name, quantity: i.quantity, total: i.total }));
+    const cli = clienteAtual ? { name: clienteAtual.name, phone: clienteAtual.phone } : null;
     limparVenda();
-    if (PRINT_AUTO) imprimirOffline(payload, itens, total);
+    if (PRINT_AUTO) imprimirOffline(payload, itens, total, cli);
     aviso('Venda guardada neste computador. Será enviada quando a internet voltar.');
     return;
   }
@@ -2311,8 +2406,9 @@ async function vendaOffline(payload) {
   // estoque na tela já sem esta venda (se a lista não puder ser recarregada)
   aplicarFilaNoEstoque(todosProds, [payload]);
   const itens = carrinho.map(i => ({ name: i.name, quantity: i.quantity, total: i.total }));
+  const cli = clienteAtual ? { name: clienteAtual.name, phone: clienteAtual.phone } : null;
   limparVenda();
-  if (PRINT_AUTO) imprimirOffline(payload, itens, total);
+  if (PRINT_AUTO) imprimirOffline(payload, itens, total, cli);
   aviso('Sem internet: venda salva neste computador. Ela será enviada sozinha quando a internet voltar.');
 }
 
@@ -2400,7 +2496,7 @@ function _escposBytes(txt) {
   }
   return out;
 }
-async function imprimirOffline(payload, itens, total) {
+async function imprimirOffline(payload, itens, total, cli) {
   if (!(window.electronAPI && window.electronAPI.printRaw)) return;   // navegador: sem impressão offline
   const printer = localStorage.getItem('vendix_printer');
   if (!printer) return;
@@ -2415,6 +2511,16 @@ async function imprimirOffline(payload, itens, total) {
   let t = ESC + '@' + ESC + 't\x02' + ESC + 'a\x00' + ESC + 'E\x01';
   t += ctr(LOJA_NOME.toUpperCase()) + sep('=');
   t += ctr('VENDA OFFLINE') + ctr(agora.toLocaleDateString('pt-BR') + '  |  ' + agora.toLocaleTimeString('pt-BR').slice(0, 5)) + sep('=');
+  if (payload.delivery_mode === 'entrega') {
+    const quebra = txt => { const out = []; let l = ''; String(txt || '').split(/\s+/).forEach(w => {
+      if ((l + ' ' + w).trim().length > W) { if (l) out.push(l); l = w.slice(0, W); } else l = (l + ' ' + w).trim(); });
+      if (l) out.push(l); return out.map(x => x + '\n').join(''); };
+    t += ctr('*** ENTREGA ***');
+    if (cli && cli.name) t += quebra('Cliente: ' + cli.name);
+    if (cli && cli.phone) t += quebra('Fone: ' + cli.phone);
+    if (payload.delivery_address) t += quebra('End: ' + payload.delivery_address);
+    t += sep();
+  }
   itens.forEach(i => { t += col(`${i.quantity}x ${i.name}`, R(i.total)); });
   t += sep();
   const sub = itens.reduce((s, i) => s + i.total, 0);

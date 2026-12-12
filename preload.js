@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('vendixOffline', {
   abrirCaixa: (troco) => ipcRenderer.invoke('offline-abrir-caixa', troco),
   fecharCaixa: (contado, obs) => ipcRenderer.invoke('offline-fechar-caixa', contado, obs),
   venda: (venda, total, formas, extra) => ipcRenderer.invoke('offline-venda', venda, total, formas, extra),
+  entregue: (ref) => ipcRenderer.invoke('offline-entregue', ref),
   ir: (destino) => ipcRenderer.invoke('offline-ir', destino),
   pendentes: (chave) => ipcRenderer.invoke('offline-pendentes', chave),
   enviados: (chave, uuids) => ipcRenderer.invoke('offline-enviados', chave, uuids),

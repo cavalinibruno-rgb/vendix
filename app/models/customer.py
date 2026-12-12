@@ -28,5 +28,6 @@ class Customer(db.Model):
     delivery_fee    = db.Column(db.Float, default=0)
     notes           = db.Column(db.Text)
     created_at      = db.Column(db.DateTime, default=datetime.now)
+    client_uuid     = db.Column(db.String(40), nullable=True)   # cadastrado sem internet (programa)
 
     neighborhood = db.relationship('Neighborhood', back_populates='customers')

@@ -8,6 +8,7 @@
   if (!m) return;
   let chave; try { chave = JSON.parse(m.content).chave; } catch (_) { return; }
   const FILA_KEY = 'vendix_fila_offline_' + chave;          // mesma chave da tela de venda
+  const CAD_KEY  = 'vendix_cadastros_offline_' + chave;     // clientes/endereços cadastrados sem internet
   const naTelaDeVenda = /^\/vendas\/nova\/?$/.test(location.pathname);   // ela mesma envia a fila
 
   function aviso(txt, cor) {
@@ -21,6 +22,22 @@
     setTimeout(() => el.remove(), 12000);
   }
   const lerFila = () => { try { return JSON.parse(localStorage.getItem(FILA_KEY) || '[]'); } catch (_) { return []; } };
+
+  // 0) clientes e endereços cadastrados sem internet (antes das vendas que usam eles)
+  const lerCad = () => { try { return JSON.parse(localStorage.getItem(CAD_KEY) || '[]'); } catch (_) { return []; } };
+  async function enviarCadastros() {
+    const itens = lerCad();
+    if (!itens.length) return { enviados: 0 };
+    let d;
+    try {
+      const r = await fetch('/offline/cadastros', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                    body: JSON.stringify({ itens }) });
+      d = await r.json();
+    } catch (_) { return { enviados: 0, parou: true }; }
+    const feitos = d.feitos || [];
+    localStorage.setItem(CAD_KEY, JSON.stringify(lerCad().filter(x => !feitos.includes(x.uuid))));
+    return { enviados: feitos.length, erro: d.erro };
+  }
 
   // 1) fila da tela de venda
   async function enviarFila() {
@@ -62,18 +79,20 @@
   async function faltam() {
     const nFila = lerFila().length;
     const nEv = window.vendixOffline && window.vendixOffline.pendentes ? ((await window.vendixOffline.pendentes(chave)) || []).length : 0;
-    return nFila + nEv;
+    return nFila + nEv + lerCad().length;
   }
 
   async function sincronizar() {
+    const c = await enviarCadastros();
+    if (c.parou) return { faltam: await faltam(), enviou: 0 };   // sem internet
     const a = naTelaDeVenda ? { enviadas: 0 } : await enviarFila();
     const b = await enviarEventos();
     const vendas = (a.enviadas || 0) + (b.vendas || 0);
-    const erro = a.erro || b.erro;
+    const erro = c.erro || a.erro || b.erro;
     if (erro) aviso('Algo feito sem internet não pôde ser enviado: ' + erro, '#dc3545');
     else if (vendas || b.enviados) aviso('Internet de volta: o que foi feito sem internet foi enviado' +
                                          (vendas ? ' (' + vendas + ' venda(s))' : '') + '.', '#198754');
-    return { faltam: await faltam(), enviou: (a.enviadas || 0) + (b.enviados || 0) };
+    return { faltam: await faltam(), enviou: (c.enviados || 0) + (a.enviadas || 0) + (b.enviados || 0) };
   }
 
   window.vendixSync = sincronizar();

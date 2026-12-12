@@ -229,6 +229,15 @@ def _registrar_venda(data, caixa_forcado=None):
 
     import json as _json
     customer_id    = data.get('customer_id') or None
+    # Cliente/endereço cadastrados sem internet: cria agora (uma vez só) e usa o cliente criado
+    if data.get('_cadastros') or str(customer_id or '').startswith('novo:'):
+        from app.routes.offline_sync import garantir_cadastros, cliente_por_ref
+        garantir_cadastros(data.get('_cadastros'))
+        if str(customer_id or '').startswith('novo:'):
+            _cli = cliente_por_ref(customer_id)
+            if not _cli:
+                return jsonify({'error': 'O cliente cadastrado sem internet ainda não chegou ao sistema.'}), 409
+            customer_id = _cli.id
     delivery_mode  = data.get('delivery_mode', 'retirada')
     delivery_fee   = float(data.get('delivery_fee', 0))
     delivery_address = (data.get('delivery_address') or '').strip() or None
