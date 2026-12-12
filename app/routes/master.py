@@ -62,7 +62,42 @@ def dashboard():
             Tenant.phone.ilike(like)
         )
     tenants = query.order_by(Tenant.created_at.desc()).all()
-    return render_template('master/dashboard.html', tenants=tenants, q=q)
+    return render_template('master/dashboard.html', tenants=tenants, q=q, conversao=_conversao_testes())
+
+
+def _conversao_testes(semanas=6):
+    """Testes grátis do site por semana de cadastro e quantos desses já pagaram."""
+    agora = datetime.now()
+    inicio_semana = (agora - timedelta(days=agora.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    desde = inicio_semana - timedelta(weeks=semanas - 1)
+    linhas = []
+    for i in range(semanas):
+        ini = inicio_semana - timedelta(weeks=i)
+        linhas.append({'ini': ini, 'fim': ini + timedelta(days=6), 'testes': 0, 'pagaram': 0, 'em_teste': 0})
+    from app.models.pending_registration import PendingRegistration
+    for t in Tenant.query.filter(Tenant.created_at >= desde, Tenant.matriz_id == None).all():
+        if t.get_settings().get('origem') != 'site':
+            continue
+        # Checkout direto: o cadastro pendente (pagamento) veio ANTES da conta.
+        # No teste grátis a conta nasce primeiro; a assinatura gera o pendente depois.
+        if PendingRegistration.query.filter(PendingRegistration.email == t.email,
+                                            PendingRegistration.created_at <= t.created_at).first():
+            continue
+        for l in linhas:
+            if l['ini'] <= t.created_at < l['ini'] + timedelta(days=7):
+                l['testes'] += 1
+                if t.paid_at and t.plan != 'trial':
+                    l['pagaram'] += 1
+                elif t.plan == 'trial' and t.expires_at and t.expires_at > agora:
+                    l['em_teste'] += 1
+                break
+    for l in linhas:
+        l['taxa'] = round(100 * l['pagaram'] / l['testes'], 1) if l['testes'] else 0
+    tot_t = sum(l['testes'] for l in linhas)
+    tot_p = sum(l['pagaram'] for l in linhas)
+    return {'linhas': linhas, 'testes': tot_t, 'pagaram': tot_p,
+            'em_teste': sum(l['em_teste'] for l in linhas),
+            'taxa': round(100 * tot_p / tot_t, 1) if tot_t else 0}
 
 @master_bp.route('/tenant/novo', methods=['GET', 'POST'])
 @login_required

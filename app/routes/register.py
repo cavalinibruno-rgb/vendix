@@ -181,6 +181,43 @@ def form():
     return render_template('register/assinar.html', plano=plano)
 
 
+def _registrar_pagamento_mp(pay):
+    """Guarda o pagamento aprovado do Mercado Pago em Pagamento (aparece no Faturamento do master).
+    Idempotente pelo id do pagamento. Nunca derruba o webhook."""
+    try:
+        from app.models.pagamento import Pagamento
+        mp_id = str(pay.get('id') or '')
+        if not mp_id or Pagamento.query.filter_by(mp_payment_id=mp_id).first():
+            return
+        ext_ref = str(pay.get('external_reference') or '')
+        tenant, plano = None, 'mensal'
+        if ext_ref.startswith('mes_') or ext_ref.startswith('upgrade_'):
+            try:
+                tenant = Tenant.query.get(int(ext_ref.split('_')[1]))
+            except (IndexError, ValueError):
+                tenant = None
+            plano = 'anual' if ext_ref.startswith('upgrade_') else 'mensal'
+        elif ext_ref.isdigit():
+            pend = PendingRegistration.query.get(int(ext_ref))
+            if pend:
+                plano = pend.plano or 'mensal'
+                tenant = Tenant.query.filter_by(email=pend.email).first()
+        if not tenant:
+            return
+        dt = pay.get('date_approved')
+        try:
+            paid_dt = datetime.fromisoformat(str(dt)[:19]) if dt else datetime.now()
+        except ValueError:
+            paid_dt = datetime.now()
+        db.session.add(Pagamento(tenant_id=tenant.id, valor=float(pay.get('transaction_amount') or 0),
+                                 plano=plano, paid_at=paid_dt, mp_payment_id=mp_id,
+                                 observacao='MP (webhook)'))
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f'[webhook registrar pagamento] {e}')
+
+
 def _whatsapp(valor):
     """WhatsApp com DDD (10-11 dígitos) formatado; None se inválido."""
     d = ''.join(ch for ch in (valor or '') if ch.isdigit())
@@ -445,6 +482,7 @@ def webhook():
                         db.session.commit()
                 except Exception as e:
                     current_app.logger.error(f'[webhook mes] {e}')
+                _registrar_pagamento_mp(p)
                 return '', 200
 
             # Upgrade de mensal para anual (cliente já existente)
@@ -464,6 +502,7 @@ def webhook():
                         db.session.commit()
                 except Exception as e:
                     current_app.logger.error(f'[webhook upgrade] {e}')
+                _registrar_pagamento_mp(p)
                 return '', 200
 
             try:
@@ -492,6 +531,7 @@ def webhook():
                     db.session.commit()
                 if not primeira:
                     _renovar_conta(pending)
+            _registrar_pagamento_mp(p)
 
     except Exception as e:
         current_app.logger.error(f'[webhook MP] {e}')

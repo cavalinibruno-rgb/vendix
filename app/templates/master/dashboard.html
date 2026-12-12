@@ -48,6 +48,36 @@
   </div>
 </div>
 
+<!-- Conversão dos testes grátis (cadastros do site) -->
+<div class="card mb-4">
+  <div class="card-header py-2"><i class="bi bi-funnel me-2 text-warning"></i>Testes grátis → assinaturas (últimas 6 semanas)</div>
+  <div class="card-body">
+    <div class="row g-3 text-center mb-3">
+      <div class="col-6 col-md-3"><div class="fw-bold fs-4 text-warning">{{ conversao.testes }}</div><div class="text-muted small">Testes iniciados</div></div>
+      <div class="col-6 col-md-3"><div class="fw-bold fs-4 text-success">{{ conversao.pagaram }}</div><div class="text-muted small">Assinaram</div></div>
+      <div class="col-6 col-md-3"><div class="fw-bold fs-4 text-info">{{ conversao.em_teste }}</div><div class="text-muted small">Ainda em teste</div></div>
+      <div class="col-6 col-md-3"><div class="fw-bold fs-4 text-primary">{{ conversao.taxa }}%</div><div class="text-muted small">Conversão</div></div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 text-center align-middle">
+        <thead><tr><th class="text-start">Semana do cadastro</th><th>Testes</th><th>Assinaram</th><th>Em teste</th><th>Conversão</th></tr></thead>
+        <tbody>
+        {% for l in conversao.linhas %}
+          <tr>
+            <td class="text-start">{{ l.ini.strftime('%d/%m') }} a {{ l.fim.strftime('%d/%m') }}{% if loop.first %} <span class="badge bg-secondary">atual</span>{% endif %}</td>
+            <td>{{ l.testes }}</td>
+            <td class="text-success fw-semibold">{{ l.pagaram }}</td>
+            <td class="text-info">{{ l.em_teste }}</td>
+            <td>{{ l.taxa }}%</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="form-text">Conta as lojas criadas pelo teste grátis do site. "Assinaram" = já tiveram pagamento confirmado.</div>
+  </div>
+</div>
+
 <!-- Busca -->
 <div class="card mb-3">
   <div class="card-body py-2">
