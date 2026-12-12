@@ -25,6 +25,10 @@ function guardar(chave, resp) {
 // Rede primeiro. Se a rede FALHAR, usa a cópia. Se a rede só estiver lenta, usa a cópia
 // depois de `ms` (se existir); sem cópia, continua esperando a rede normalmente.
 function redePrimeiro(req, chave, ms) {
+  // Computador sem rede (cabo/Wi-Fi fora): usa a cópia na hora, sem esperar
+  if (self.navigator && self.navigator.onLine === false) {
+    return caches.match(chave).then(c => c || fetch(req));
+  }
   const rede = fetch(req).then(r => guardar(chave, r));
   return new Promise(resolve => {
     let pronto = false;
@@ -44,11 +48,11 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
 
   if (req.mode === 'navigate') {
-    if (url.pathname === PDV) event.respondWith(redePrimeiro(req, PDV, 8000));
+    if (url.pathname === PDV) event.respondWith(redePrimeiro(req, PDV, 3000));
     return;
   }
   if (url.origin === self.location.origin && DADOS.includes(url.pathname)) {
-    event.respondWith(redePrimeiro(req, url.pathname, 8000));
+    event.respondWith(redePrimeiro(req, url.pathname, 3000));
     return;
   }
   // qualquer outra coisa (inclusive Bootstrap/CDN e /static, que ficam no cache normal do navegador): segue direto para a rede, sem interferência

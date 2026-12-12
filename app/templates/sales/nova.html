@@ -2182,6 +2182,7 @@ function _horaLocalIso() {
 
 // POST da venda. Falha de rede, demora ou servidor fora do ar → {offline:true}
 function enviarVenda(payload, ms) {
+  if (navigator.onLine === false) return Promise.resolve({ offline: true });  // sem rede: não espera
   const ctrl = window.AbortController ? new AbortController() : null;
   const t = ctrl ? setTimeout(() => ctrl.abort(), ms || 12000) : null;
   return fetch('/vendas/confirmar', {
