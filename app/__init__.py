@@ -22,7 +22,7 @@ limiter = Limiter(key_func=get_remote_address, default_limits=[], storage_uri="m
 csrf = CSRFProtect()
 
 LOJA_DOMAIN_SUFFIX = '.vendixapp.com.br'
-APP_VERSION = '1.0.5'
+APP_VERSION = '1.0.6'
 
 
 class LojaSubdomainMiddleware:
@@ -645,7 +645,11 @@ def create_app():
 
     @app.context_processor
     def inject_app_version():
-        return {'app_version': APP_VERSION}
+        # No programa, mostra a versão instalada de verdade (vem no User-Agent: vendix/x.y.z)
+        import re
+        from flask import request
+        m = re.search(r'vendix/(\d+\.\d+\.\d+)', request.headers.get('User-Agent') or '', re.I)
+        return {'app_version': m.group(1) if m else APP_VERSION}
 
     @app.context_processor
     def inject_lojas_empresa():
