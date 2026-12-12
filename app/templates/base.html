@@ -28,28 +28,41 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   {% set _vmu = vendix_meta_usuario() %}{% if _vmu %}<meta name="vendix-usuario" content="{{ _vmu|tojson|forceescape }}">
   <script src="{{ url_for('static', filename='vendix-sync.js') }}" defer></script>{% endif %}
-  {% set _aviso = aviso_pendente() %}{% if _aviso %}
+  {% if current_user.is_authenticated and not current_user.is_master %}
   <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    var AV = {{ _aviso|tojson }};
-    if (!window.bootstrap) return;
+  // Avisos do master: na abertura da tela e, depois, a cada 2 minutos (aparece sem o cliente mexer)
+  (function () {
+    var PRIMEIRO = {{ aviso_pendente()|tojson }};
     var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
-    var d = document.createElement('div');
-    d.className = 'modal fade'; d.id = 'modalAviso'; d.tabIndex = -1;
-    d.setAttribute('data-bs-backdrop', 'static');
-    d.innerHTML = '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">'
-      + '<div class="modal-header"><h5 class="modal-title"><i class="bi bi-megaphone me-2 text-warning"></i>' + esc(AV.titulo) + '</h5></div>'
-      + '<div class="modal-body" style="white-space:pre-line">' + esc(AV.texto) + '</div>'
-      + '<div class="modal-footer"><button type="button" class="btn btn-primary fw-semibold" data-bs-dismiss="modal">Entendi</button></div>'
-      + '</div></div>';
-    document.body.appendChild(d);
-    d.addEventListener('hidden.bs.modal', function () {
-      var tk = document.querySelector('meta[name=csrf-token]');
-      fetch('/avisos/' + AV.id + '/lido', { method: 'POST', headers: tk ? { 'X-CSRFToken': tk.content } : {} }).catch(function () {});
-      d.remove();
+    function mostrar(AV) {
+      if (!AV || !window.bootstrap || document.getElementById('modalAviso')) return;
+      if (document.querySelector('.modal.show')) return;              // não atrapalha outra janela aberta (ex.: pagamento)
+      var d = document.createElement('div');
+      d.className = 'modal fade'; d.id = 'modalAviso'; d.tabIndex = -1;
+      d.setAttribute('data-bs-backdrop', 'static');
+      d.innerHTML = '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">'
+        + '<div class="modal-header"><h5 class="modal-title"><i class="bi bi-megaphone me-2 text-warning"></i>' + esc(AV.titulo) + '</h5></div>'
+        + '<div class="modal-body" style="white-space:pre-line">' + esc(AV.texto) + '</div>'
+        + '<div class="modal-footer"><button type="button" class="btn btn-primary fw-semibold" data-bs-dismiss="modal">Entendi</button></div>'
+        + '</div></div>';
+      document.body.appendChild(d);
+      d.addEventListener('hidden.bs.modal', function () {
+        var tk = document.querySelector('meta[name=csrf-token]');
+        fetch('/avisos/' + AV.id + '/lido', { method: 'POST', headers: tk ? { 'X-CSRFToken': tk.content } : {} }).catch(function () {});
+        d.remove();
+      });
+      new bootstrap.Modal(d).show();
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+      if (location.search.indexOf('u=') >= 0) return;                 // tela sem internet (cópia guardada)
+      mostrar(PRIMEIRO);
+      setInterval(function () {
+        if (!navigator.onLine) return;                                  // sem internet: nada
+        fetch('/avisos/pendente', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) { if (j) mostrar(j.aviso); }).catch(function () {});
+      }, {{ config.get('AVISO_INTERVALO', 120000) }});
     });
-    new bootstrap.Modal(d).show();
-  });
+  })();
   </script>{% endif %}
   <title>{% block title %}Vendix{% endblock %}</title>
   <link rel="icon" type="image/png" href="/static/img/favicon.png">

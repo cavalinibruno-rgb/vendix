@@ -50,6 +50,12 @@ def aviso_pendente():
     return None
 
 
+@avisos_bp.route('/avisos/pendente')
+@login_required
+def pendente():
+    return jsonify({'aviso': aviso_pendente()})
+
+
 @avisos_bp.route('/avisos/<int:aid>/lido', methods=['POST'])
 @login_required
 def marcar_lido(aid):
