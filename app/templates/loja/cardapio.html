@@ -654,6 +654,8 @@ body.moderno .sheet-body{flex:none;overflow:visible;padding-bottom:calc(18px + e
 </div><!-- /overlay -->
 
 <script>
+// Ícone de produto sem foto: prato só na lanchonete; demais lojas, carrinho
+const PH_ICON = {{ ('🍽️' if tenant.is_lanchonete else '🛒')|tojson }};
 const SLUG = {{ tenant.slug | tojson }};
 const IS_LANCHONETE = {{ 'true' if tenant.is_lanchonete else 'false' }};
 const LOJA_ABERTA = {{ 'true' if caixa_aberto else 'false' }};
@@ -774,7 +776,7 @@ function _compsHtml(p) {
 function renderGrid(lista) {
   const grid = document.getElementById('prodGrid');
   if (!lista.length) {
-    grid.innerHTML = '<div class="empty" style="grid-column:1/-1;"><span class="empty-icon">🍽️</span>Nenhum produto nesta categoria.</div>';
+    grid.innerHTML = '<div class="empty" style="grid-column:1/-1;"><span class="empty-icon">' + PH_ICON + '</span>Nenhum produto nesta categoria.</div>';
     return;
   }
   if (IS_LANCHONETE) { renderLista(lista); return; }
@@ -783,7 +785,7 @@ function renderGrid(lista) {
       ${p.is_promo ? '<span class="pc-promo">🔥 PROMOÇÃO</span>' : ''}
       ${p.thumb
         ? `<img class="pc-img" src="${p.thumb}" alt="${p.name}" loading="lazy">`
-        : `<div class="pc-ph">🍽️</div>`}
+        : `<div class="pc-ph">${PH_ICON}</div>`}
       <div class="pc-info">
         ${p.type_name ? `<div class="pc-cat">${p.type_name}</div>` : ''}
         <div class="pc-name">${p.name}</div>
@@ -991,7 +993,7 @@ function addItem(id) {
   const imgEl = document.getElementById('prodSheetImg');
   imgEl.innerHTML = prod.thumb
     ? `<img class="prod-sheet-img" src="${prod.thumb}" alt="${prod.name}">`
-    : `<div class="prod-sheet-ph">🍽️</div>`;
+    : `<div class="prod-sheet-ph">${PH_ICON}</div>`;
 
   const catEl = document.getElementById('prodSheetCat');
   catEl.textContent = prod.type_name || '';
@@ -1262,7 +1264,7 @@ function renderCartItens() {
     <div class="ci">
       ${i.thumb
         ? `<img class="ci-thumb" src="${i.thumb}" alt="${_escapeHtml(i.name)}">`
-        : `<div class="ci-thumb-ph">🍽️</div>`}
+        : `<div class="ci-thumb-ph">${PH_ICON}</div>`}
       <div class="ci-name">${_escapeHtml(i.name)}${extras}${obs}</div>
       <span class="ci-price">R$ ${fmt(_unit(i) * i.qty)}</span>
       <div class="ci-ctrl">
