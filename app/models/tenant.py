@@ -97,6 +97,11 @@ class Tenant(db.Model):
         return f'https://wa.me/{d}' if len(d) >= 12 else None
 
     @property
+    def preco_livre(self):
+        """Dono pode alterar o preço do item no carrinho (ex.: revenda). Ligado só pelo master."""
+        return bool(self.get_settings().get('preco_livre'))
+
+    @property
     def link_moderno(self):
         """Link de pedidos (cardápio do cliente) com o visual moderno — chave separada
         do visual novo do sistema, controlada só pelo master."""

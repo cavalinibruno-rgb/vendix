@@ -332,6 +332,10 @@ def _registrar_venda(data, caixa_forcado=None):
                 _prod_cache[pid] = Product.query.filter_by(id=pid, tenant_id=tid()).first()
             p = _prod_cache[pid]
             if p:
+                if (source == 'loja' and item.get('preco_manual') and current_user.tenant.preco_livre
+                        and not getattr(current_user, 'is_employee', False)):
+                    _proprio[id(item)] = False      # dono digitou o preço (ex.: revenda)
+                    return max(float(item.get('unit_price', 0) or 0), 0.0)
                 extra = _esc.get(id(item), ([], 0.0))[1]   # opções do combo com valor a mais
                 if source != 'loja':          # venda de app: sempre o preço normal
                     _proprio[id(item)] = False

@@ -350,6 +350,21 @@ def tenant_link_moderno(tenant_id):
     return redirect(url_for('master.dashboard'))
 
 
+@master_bp.route('/tenant/<int:tenant_id>/preco-livre', methods=['POST'])
+@login_required
+@master_required
+def tenant_preco_livre(tenant_id):
+    """Liga/desliga a edição de preço no carrinho (só o dono da loja usa)."""
+    tenant = Tenant.query.get_or_404(tenant_id)
+    cfg = tenant.get_settings()
+    cfg['preco_livre'] = not bool(cfg.get('preco_livre'))
+    tenant.save_settings(cfg)
+    db.session.commit()
+    estado = 'LIGADA' if cfg['preco_livre'] else 'desligada'
+    flash(f'Edição de preço no carrinho {estado} para "{tenant.store_name}".', 'success')
+    return redirect(url_for('master.dashboard'))
+
+
 @master_bp.route('/tenant/<int:tenant_id>/adicionar-dias', methods=['POST'])
 @login_required
 @master_required

@@ -917,6 +917,7 @@ let modo = 'retirada';
 let pgto = null;
 let bairros = [];
 let origem = 'loja';
+const PRECO_LIVRE = {{ 'true' if (current_user.tenant.preco_livre and not current_user.is_employee) else 'false' }};
 
 const EVENT_MODE = {{ 'true' if (event_mode and evento_visivel and not current_user.tenant.is_lanchonete) else 'false' }};
 const IS_LANCHONETE = {{ 'true' if current_user.tenant.is_lanchonete else 'false' }};
@@ -1522,7 +1523,7 @@ function toggleGelado(idx) {
   const item = carrinho[idx];
   item.gelado = !item.gelado;
   const prod = produtosCache[String(item.product_id)];
-  item.unit_price = prod ? precoParaPgto(prod, item.gelado) + (item.extra || 0) : (item.gelado ? item.sale_price_cold : item.sale_price_original);
+  if (!item.preco_manual) item.unit_price = prod ? precoParaPgto(prod, item.gelado) + (item.extra || 0) : (item.gelado ? item.sale_price_cold : item.sale_price_original);
   item.total = item.unit_price * item.quantity;
   // nome para impressão
   item.name = item.gelado ? item.name_original + ' Gelado' : item.name_original;
@@ -1543,6 +1544,7 @@ function alterarQtd(idx, val) {
 function alterarPreco(idx, val) {
   const preco = parseFloat(val.replace(',', '.')) || 0;
   carrinho[idx].unit_price = preco;
+  carrinho[idx].preco_manual = true;
   carrinho[idx].total = preco * carrinho[idx].quantity;
   calcTotais(); renderResumo();
 }
@@ -1559,7 +1561,7 @@ function renderCarrinho() {
   vazio.style.display = 'none'; tabela.style.display = '';
   carrinho.forEach((item, idx) => {
     const tr = document.createElement('tr');
-    const precoCell = origem === 'app'
+    const precoCell = (origem === 'app' || PRECO_LIVRE)
       ? `<input type="text" class="form-control form-control-sm text-center p-1" inputmode="decimal"
                value="${fmtNum(item.unit_price)}" style="width:70px;"
                oninput="alterarPreco(${idx}, this.value)">`
@@ -1611,7 +1613,7 @@ function renderCarrinhoNovo() {
   if (!carrinho.length) { vazio.style.display = ''; tabela.style.display = 'none'; return; }
   vazio.style.display = 'none'; tabela.style.display = '';
   carrinho.forEach((item, idx) => {
-    const preco = origem === 'app'
+    const preco = (origem === 'app' || PRECO_LIVRE)
       ? `<input type="text" class="form-control form-control-sm text-center p-1" inputmode="decimal"
                value="${fmtNum(item.unit_price)}" style="width:76px;" oninput="alterarPreco(${idx}, this.value)">`
       : `R$ ${fmtNum(item.unit_price)} cada`;
@@ -1744,7 +1746,7 @@ function isCartao() {
 function reprecificarCarrinho() {
   carrinho.forEach(item => {
     const prod = produtosCache[String(item.product_id)];
-    if (prod) { item.unit_price = precoParaPgto(prod, item.gelado) + (item.extra || 0); item.total = item.unit_price * item.quantity; }
+    if (prod && !item.preco_manual) { item.unit_price = precoParaPgto(prod, item.gelado) + (item.extra || 0); item.total = item.unit_price * item.quantity; }
   });
   renderCarrinho(); calcTotais();
 }
@@ -1847,7 +1849,7 @@ function setPgto(card) {
   }
   carrinho.forEach(item => {
     const prod = produtosCache[String(item.product_id)];
-    if (prod) { item.unit_price = precoParaPgto(prod, item.gelado) + (item.extra || 0); item.total = item.unit_price * item.quantity; }
+    if (prod && !item.preco_manual) { item.unit_price = precoParaPgto(prod, item.gelado) + (item.extra || 0); item.total = item.unit_price * item.quantity; }
   });
   renderCarrinho();
   calcTotais();

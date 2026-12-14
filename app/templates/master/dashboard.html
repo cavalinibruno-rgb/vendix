@@ -151,6 +151,7 @@
                class="ms-1 small text-decoration-none" title="Abrir link de pedidos: {{ t.slug }}.vendixapp.com.br"><i class="bi bi-box-arrow-up-right"></i> link</a>{% endif %}
             {% if t.visual_novo %}<span class="badge ms-1" style="background:#c9a84c;color:#1a1a2e;">Visual novo</span>{% endif %}
             {% if t.link_moderno %}<span class="badge ms-1" style="background:#ff6a3d;color:#fff;">Link moderno</span>{% endif %}
+            {% if t.preco_livre %}<span class="badge ms-1 bg-success">Preço livre</span>{% endif %}
             {% if t.matriz_id %}<div class="small text-info fw-normal"><i class="bi bi-diagram-3 me-1"></i>Filial de {{ (tenants|selectattr('id','equalto',t.matriz_id)|first).store_name if (tenants|selectattr('id','equalto',t.matriz_id)|list) else ('#' ~ t.matriz_id) }}</div>{% endif %}</td>
           <td class="text-muted small">{{ t.email }}</td>
           <td class="small text-nowrap">{% if t.whatsapp_url %}<a href="{{ t.whatsapp_url }}?text={{ msg_zap.replace('[Nome da loja]', t.store_name)|urlencode }}" target="_blank" rel="noopener"
@@ -199,6 +200,13 @@
                 <button type="submit" class="btn btn-sm {{ 'btn-danger' if t.link_moderno else 'btn-outline-danger' }}"
                   title="{{ 'Desligar' if t.link_moderno else 'Ligar' }} o visual moderno do LINK DE PEDIDOS nesta loja">
                   <i class="bi bi-phone"></i>
+                </button>
+              </form>
+              <form method="post" action="{{ url_for('master.tenant_preco_livre', tenant_id=t.id) }}" class="m-0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm {{ 'btn-success' if t.preco_livre else 'btn-outline-success' }}"
+                  title="{{ 'Desligar' if t.preco_livre else 'Ligar' }} a edição de preço no carrinho (só o dono)">
+                  <i class="bi bi-currency-dollar"></i>
                 </button>
               </form>
               {% if not t.matriz_id %}
