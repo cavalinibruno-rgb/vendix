@@ -1549,6 +1549,16 @@ function alterarPreco(idx, val) {
   calcTotais(); renderResumo();
 }
 
+// Preço livre (dono): edita o preço à direita, no lugar do total do item
+function precoDireita(item, idx) {
+  if (!(PRECO_LIVRE && origem === 'loja')) return `R$ ${fmtNum(item.total)}`;
+  const tot = item.quantity > 1 ? `<div id="plTot${idx}" class="text-muted" style="font-size:.72rem;font-weight:400;">total R$ ${fmtNum(item.total)}</div>` : `<div id="plTot${idx}"></div>`;
+  return `<div style="display:inline-flex;flex-direction:column;align-items:flex-end;">
+    <div style="display:flex;align-items:center;gap:4px;">R$ <input type="text" inputmode="decimal" class="form-control form-control-sm text-end p-1"
+      value="${fmtNum(item.unit_price)}" style="width:80px;font-weight:600;" title="Preço unitário (editável)"
+      oninput="alterarPreco(${idx}, this.value); const e=document.getElementById('plTot${idx}'); if (e && carrinho[${idx}].quantity > 1) e.textContent='total R$ '+fmtNum(carrinho[${idx}].total);"></div>${tot}</div>`;
+}
+
 function limparCarrinho() { carrinho = []; renderCarrinho(); calcTotais(); }
 
 function renderCarrinho() {
@@ -1561,11 +1571,11 @@ function renderCarrinho() {
   vazio.style.display = 'none'; tabela.style.display = '';
   carrinho.forEach((item, idx) => {
     const tr = document.createElement('tr');
-    const precoCell = (origem === 'app' || PRECO_LIVRE)
+    const precoCell = origem === 'app'
       ? `<input type="text" class="form-control form-control-sm text-center p-1" inputmode="decimal"
                value="${fmtNum(item.unit_price)}" style="width:70px;"
                oninput="alterarPreco(${idx}, this.value)">`
-      : `<span class="text-muted" style="font-size:.75rem;">R$ ${fmtNum(item.unit_price)}</span>`;
+      : (PRECO_LIVRE ? '' : `<span class="text-muted" style="font-size:.75rem;">R$ ${fmtNum(item.unit_price)}</span>`);
     const thumbHtml = item.thumbnail
       ? `<img src="${item.thumbnail}" style="width:36px;height:36px;object-fit:contain;border-radius:4px;background:#3a3a3a;" alt="">`
       : `<div style="width:36px;height:36px;border-radius:4px;background:#3a3a3a;display:flex;align-items:center;justify-content:center;color:#555;font-size:.9rem;"><i class="bi bi-box-seam"></i></div>`;
@@ -1591,7 +1601,7 @@ function renderCarrinho() {
         <input type="number" class="form-control form-control-sm text-center p-1"
                value="${item.quantity}" min="1" step="1" onchange="alterarQtd(${idx}, this.value)">
       </td>
-      <td class="text-end pe-2 fw-semibold small">R$ ${fmtNum(item.total)}</td>
+      <td class="text-end pe-2 fw-semibold small">${precoDireita(item, idx)}</td>
       <td style="width:32px;">
         <button class="btn btn-sm btn-link text-danger p-0" onclick="removerItem(${idx})">
           <i class="bi bi-x-lg"></i>
@@ -1613,10 +1623,10 @@ function renderCarrinhoNovo() {
   if (!carrinho.length) { vazio.style.display = ''; tabela.style.display = 'none'; return; }
   vazio.style.display = 'none'; tabela.style.display = '';
   carrinho.forEach((item, idx) => {
-    const preco = (origem === 'app' || PRECO_LIVRE)
+    const preco = origem === 'app'
       ? `<input type="text" class="form-control form-control-sm text-center p-1" inputmode="decimal"
                value="${fmtNum(item.unit_price)}" style="width:76px;" oninput="alterarPreco(${idx}, this.value)">`
-      : `R$ ${fmtNum(item.unit_price)} cada`;
+      : (PRECO_LIVRE ? '' : `R$ ${fmtNum(item.unit_price)} cada`);
     const gelado = item.sale_price_cold > 0
       ? `<button type="button" onclick="toggleGelado(${idx})" style="border:0;border-radius:6px;padding:1px 7px;font-size:.72rem;font-weight:700;
            background:${item.gelado ? '#0ea5e9' : 'rgba(255,255,255,.08)'};color:${item.gelado ? '#fff' : '#9a9ca4'};">🧊 ${item.gelado ? 'Gelado' : 'Natural'}</button>`
@@ -1629,7 +1639,7 @@ function renderCarrinhoNovo() {
           <span>${item.quantity}</span>
           <button type="button" aria-label="Aumentar" onclick="vnQtd(${idx}, 1)">+</button>
         </div>
-        <div class="vn-item-total">R$ ${fmtNum(item.total)}</div>
+        <div class="vn-item-total">${precoDireita(item, idx)}</div>
       </div></td>`;
     tbody.appendChild(tr);
   });
