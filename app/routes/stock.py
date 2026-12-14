@@ -250,7 +250,7 @@ def entrada():
 @stock_bp.route('/<int:product_id>/ajustar', methods=['POST'])
 @login_required
 def ajustar(product_id):
-    MOTIVOS_AJUSTE = {'Perda', 'Correção de estoque'}
+    MOTIVOS_AJUSTE = {'Perda/Avaria', 'Correção de estoque', 'Consumo'}
     produto      = (Product.query.filter_by(id=product_id, tenant_id=tid())
                     .with_for_update().populate_existing().first_or_404())
     operacao     = request.form.get('operacao')
