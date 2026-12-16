@@ -425,9 +425,10 @@ def novo():
                            quantity=float(comp['quantity']))
             db.session.add(ci)
 
-        custo_comp = _salvar_composicao(product.id, request.form.get('composicao_json', '[]'))
-        if custo_comp is not None:
-            product.cost_price = custo_comp
+        _salvar_composicao(product.id, request.form.get('composicao_json', '[]'))
+        if current_user.tenant and current_user.tenant.is_lanchonete:
+            from app.custos import recalcular
+            recalcular([product.id])     # insumos + componentes, e propaga p/ combos que contêm este produto
 
         # Cria um produto pack para cada entrada (estoque compartilhado)
         nomes_packs = _criar_packs(product, packs_data)
@@ -503,9 +504,10 @@ def editar(product_id):
         if combo_components or grupos:
             product.stock_quantity = 0
 
-        custo_comp = _salvar_composicao(product.id, request.form.get('composicao_json', '[]'))
-        if custo_comp is not None:
-            product.cost_price = custo_comp
+        _salvar_composicao(product.id, request.form.get('composicao_json', '[]'))
+        if current_user.tenant and current_user.tenant.is_lanchonete:
+            from app.custos import recalcular
+            recalcular([product.id])     # insumos + componentes, e propaga p/ combos que contêm este produto
 
         # Novos packs/caixas/maços adicionados na edição (estoque compartilhado).
         # Só para produtos que não são eles mesmos um pack nem combo.

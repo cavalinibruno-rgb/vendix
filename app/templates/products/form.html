@@ -851,9 +851,11 @@ function renderComponents() {
   `).join('');
 }
 function updateCost() {
-  if (!isComposto()) return;
-  const total = comboComponents.reduce((s, c) => s + (parseFloat(c.cost_price) || 0) * c.quantity, 0);
-  document.querySelector('input[name="cost_price"]').value = total.toFixed(2);
+  let ins = 0, temIns = false;
+  try { temIns = composicao.length > 0; ins = custoInsumos(); } catch (e) {}   // ficha técnica só existe na lanchonete
+  if (!isComposto() && !temIns) return;
+  const comps = isComposto() ? comboComponents.reduce((s, c) => s + (parseFloat(c.cost_price) || 0) * c.quantity, 0) : 0;
+  document.querySelector('input[name="cost_price"]').value = (comps + ins).toFixed(2);
 }
 function changeQty(i, d) { comboComponents[i].quantity = Math.max(1, comboComponents[i].quantity + d); renderComponents(); updateCost(); }
 function setQty(i, v)    { comboComponents[i].quantity = Math.max(1, parseInt(v) || 1); renderComponents(); updateCost(); }
@@ -1008,7 +1010,7 @@ fetch('/insumos/api/lista')
     data.forEach(i => {
       const opt = document.createElement('option');
       opt.value = i.id;
-      opt.textContent = `${i.name} (${i.unit}) — R$ ${i.cost_price.toFixed(2).replace('.', ',')}`;
+      opt.textContent = `${i.name} (${i.unit}) — R$ ${(i.cost_price >= 0.01 || !i.cost_price ? i.cost_price.toFixed(2) : i.cost_price.toFixed(4)).replace('.', ',')}`;
       opt.dataset.cost = i.cost_price;
       opt.dataset.unit = i.unit;
       sel.appendChild(opt);
@@ -1037,9 +1039,13 @@ function renderComposicao() {
     </div>`;
   }).join('');
   document.getElementById('custoCalculado').textContent = 'R$ ' + custo.toFixed(2).replace('.', ',');
-  // Atualiza o campo custo do produto
-  const costField = document.querySelector('input[name="cost_price"]');
-  if (costField && composicao.length) costField.value = custo.toFixed(2);
+  updateCost();   // custo do produto = insumos + componentes do combo
+}
+function custoInsumos() {
+  return composicao.reduce((s, c) => {
+    const ing = _todosInsumos.find(x => x.id === c.ingredient_id) || {};
+    return s + (ing.cost_price || c.cost_price || 0) * c.quantity;
+  }, 0);
 }
 
 function addInsumo() {
@@ -1060,7 +1066,7 @@ function addInsumo() {
 function removeInsumo(idx) {
   composicao.splice(idx, 1);
   renderComposicao();
-  if (!composicao.length) {
+  if (!composicao.length && !isComposto()) {
     const costField = document.querySelector('input[name="cost_price"]');
     if (costField) costField.value = '0.00';
   }

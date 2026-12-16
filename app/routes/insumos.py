@@ -44,7 +44,7 @@ def novo():
         name = request.form.get('name', '').strip()
         unit = request.form.get('unit', 'un').strip() or 'un'
         try:
-            cost = round(max(0.0, float(request.form.get('cost_price', 0) or 0)), 2)
+            cost = round(max(0.0, float(request.form.get('cost_price', 0) or 0)), 4)
         except (TypeError, ValueError):
             cost = 0.0
         if not name:
@@ -66,10 +66,11 @@ def editar(ing_id):
         ing.name = request.form.get('name', '').strip() or ing.name
         ing.unit = request.form.get('unit', 'un').strip() or 'un'
         try:
-            ing.cost_price = round(max(0.0, float(request.form.get('cost_price', 0) or 0)), 2)
+            ing.cost_price = round(max(0.0, float(request.form.get('cost_price', 0) or 0)), 4)
         except (TypeError, ValueError):
             pass
-        _recalcular_custo(ing)
+        from app.custos import recalcular_por_insumo
+        recalcular_por_insumo(ing.id)
         db.session.commit()
         flash('Insumo atualizado. Custo dos produtos recalculado.', 'success')
         return redirect(url_for('insumos.index'))
@@ -80,7 +81,10 @@ def editar(ing_id):
 @login_required
 def excluir(ing_id):
     ing = Ingredient.query.filter_by(id=ing_id, tenant_id=_tid()).first_or_404()
+    pids = {pi.product_id for pi in ing.usages}
     db.session.delete(ing)
+    from app.custos import recalcular
+    recalcular(pids)
     db.session.commit()
     flash('Insumo excluído.', 'success')
     return redirect(url_for('insumos.index'))
