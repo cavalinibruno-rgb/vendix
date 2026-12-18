@@ -123,6 +123,79 @@
 </div>
 {% endif %}
 
+<!-- Mais vendidos -->
+{% if desbloqueado %}
+<div class="card mb-4" id="mvCard">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <span class="fw-semibold me-auto"><i class="bi bi-trophy me-1"></i>Produtos mais vendidos</span>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Período">
+      <button type="button" class="btn btn-outline-secondary active" data-mv="hoje">Hoje</button>
+      <button type="button" class="btn btn-outline-secondary" data-mv="7d">7 dias</button>
+      <button type="button" class="btn btn-outline-secondary" data-mv="30d">30 dias</button>
+      <button type="button" class="btn btn-outline-secondary" data-mv="mes">Este mês</button>
+    </div>
+    <div class="d-flex align-items-center gap-1">
+      <input type="date" id="mvDe" class="form-control form-control-sm" style="width:140px;" aria-label="De">
+      <span class="text-muted small">até</span>
+      <input type="date" id="mvAte" class="form-control form-control-sm" style="width:140px;" aria-label="Até">
+      <button type="button" class="btn btn-sm btn-warning" id="mvFiltrar" title="Filtrar pelas datas"><i class="bi bi-search"></i></button>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="text-muted small mb-2" id="mvPeriodo"></div>
+    <div id="mvLista"><div class="text-muted small">Carregando…</div></div>
+  </div>
+</div>
+<style>
+  .mv-row { display:grid; grid-template-columns: 26px minmax(120px, 260px) 1fr auto; align-items:center; gap:10px; padding:5px 0; }
+  .mv-pos { color: var(--bs-secondary-color); font-size:.8rem; text-align:right; }
+  .mv-nome { font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mv-trilho { height:14px; position:relative; }
+  .mv-barra { height:100%; background:#3b82f6; border-radius:0 4px 4px 0; min-width:2px; transition: width .3s; }
+  .mv-row:hover .mv-barra { background:#60a5fa; }
+  .mv-val { font-size:.85rem; white-space:nowrap; text-align:right; min-width:150px; }
+  .mv-val b { font-weight:600; }
+</style>
+<script>
+(function(){
+  const lista = document.getElementById('mvLista'), per = document.getElementById('mvPeriodo');
+  const brl = v => 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const fq = q => Number.isInteger(q) ? q : q.toFixed(2).replace('.', ',');
+  const esc = t => t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function carregar(qs){
+    lista.innerHTML = '<div class="text-muted small">Carregando…</div>';
+    fetch('/dashboard/mais-vendidos?' + qs).then(r => r.json()).then(d => {
+      if (d.erro) { lista.innerHTML = `<div class="text-danger small">${esc(d.erro)}</div>`; return; }
+      per.textContent = d.de === d.ate ? d.de : `${d.de} a ${d.ate}`;
+      if (!d.itens.length) { lista.innerHTML = '<div class="text-muted small">Nenhuma venda no período.</div>'; return; }
+      const mx = d.itens[0].qtd || 1;
+      lista.innerHTML = d.itens.map((i, k) => {
+        const val = i.valor === null ? '' : ` · ${brl(i.valor)}`;
+        const tip = `${i.nome}: ${fq(i.qtd)} vendidos${val}`;
+        return `<div class="mv-row" title="${esc(tip)}">
+          <span class="mv-pos">${k + 1}º</span>
+          <span class="mv-nome">${esc(i.nome)}</span>
+          <div class="mv-trilho"><div class="mv-barra" style="width:${Math.max(1, i.qtd / mx * 100)}%"></div></div>
+          <span class="mv-val"><b>${fq(i.qtd)}</b> un${val}</span>
+        </div>`;
+      }).join('');
+    }).catch(() => { lista.innerHTML = '<div class="text-danger small">Erro ao carregar.</div>'; });
+  }
+  document.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-mv]').forEach(x => x.classList.toggle('active', x === b));
+    carregar('periodo=' + b.dataset.mv);
+  }));
+  document.getElementById('mvFiltrar').addEventListener('click', () => {
+    const de = document.getElementById('mvDe').value, ate = document.getElementById('mvAte').value;
+    if (!de || !ate) { alert('Escolha as duas datas.'); return; }
+    document.querySelectorAll('[data-mv]').forEach(x => x.classList.remove('active'));
+    carregar(`periodo=datas&de=${de}&ate=${ate}`);
+  });
+  carregar('periodo=hoje');
+})();
+</script>
+{% endif %}
+
 <!-- Detalhamento por pagamento -->
 {% if desbloqueado %}
 <div class="row g-3 mb-4">

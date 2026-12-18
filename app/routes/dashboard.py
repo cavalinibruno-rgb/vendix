@@ -185,6 +185,51 @@ def index():
         evento_visivel=tenant.get_settings().get('modo_evento_visivel', False) if tenant else False,
     )
 
+@dashboard_bp.route('/dashboard/mais-vendidos')
+@login_required
+@require_active_tenant
+def mais_vendidos():
+    """Top 10 produtos por quantidade no período (hoje, 7d, 30d, mes ou de/até)."""
+    from flask import jsonify
+    from sqlalchemy import func
+    from app.models.sale import SaleItem
+    tid = current_user.tenant_id
+    tenant = Tenant.query.get(tid)
+    aberto = CashRegister.query.filter_by(tenant_id=tid, status='open').first() is not None
+    if not (aberto or session.get('dashboard_desbloqueado', False)):
+        return jsonify({'erro': 'bloqueado'}), 403
+    agora = datetime.now()
+    hoje = datetime.combine(agora.date(), datetime.min.time())
+    periodo = request.args.get('periodo', 'hoje')
+    if periodo == '7d':
+        ini, fim = hoje - timedelta(days=6), agora
+    elif periodo == '30d':
+        ini, fim = hoje - timedelta(days=29), agora
+    elif periodo == 'mes':
+        ini, fim = hoje.replace(day=1), agora
+    elif periodo == 'datas':
+        try:
+            ini = datetime.strptime(request.args.get('de', ''), '%Y-%m-%d')
+            fim = datetime.strptime(request.args.get('ate', ''), '%Y-%m-%d').replace(hour=23, minute=59, second=59)
+        except ValueError:
+            return jsonify({'erro': 'Informe as duas datas.'}), 400
+        if fim < ini:
+            ini, fim = fim.replace(hour=0, minute=0, second=0), ini.replace(hour=23, minute=59, second=59)
+    else:
+        periodo, ini, fim = 'hoje', hoje, agora
+    rows = (db.session.query(SaleItem.product_name, func.sum(SaleItem.quantity), func.sum(SaleItem.total))
+            .join(Sale, SaleItem.sale_id == Sale.id)
+            .filter(Sale.tenant_id == tid, Sale.status == 'confirmed',
+                    Sale.created_at >= ini, Sale.created_at <= fim)
+            .group_by(SaleItem.product_name)
+            .order_by(func.sum(SaleItem.quantity).desc(), func.sum(SaleItem.total).desc())
+            .limit(10).all())
+    restrito = bool(tenant.get_settings().get('dashboard_operador_restrito') and current_user.is_employee)
+    itens = [{'nome': n, 'qtd': round(float(q or 0), 2),
+              'valor': None if restrito else round(float(v or 0), 2)} for n, q, v in rows]
+    return jsonify({'itens': itens, 'de': ini.strftime('%d/%m/%Y'), 'ate': fim.strftime('%d/%m/%Y')})
+
+
 @dashboard_bp.route('/dashboard/desbloquear', methods=['POST'])
 @login_required
 def desbloquear():
