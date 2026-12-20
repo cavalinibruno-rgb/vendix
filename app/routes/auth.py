@@ -121,8 +121,16 @@ def login():
             login_user(user, remember=remember)
             return redirect(_safe_next(next_url) or url_for('dashboard.index'))
 
-        emp = Employee.query.filter_by(username=login_input).first()
-        if emp and emp.check_password(password):
+        # O mesmo usuário pode existir em lojas diferentes (ex.: "felipe" na matriz e na filial):
+        # entra na loja do funcionário cuja senha confere.
+        candidatos = [e for e in Employee.query.filter_by(username=login_input).order_by(Employee.id).all()
+                      if e.check_password(password)]
+        if len(candidatos) > 1:
+            flash('Existe mais de um funcionário com este usuário e esta senha em lojas diferentes. '
+                  'Peça ao dono da loja para trocar o usuário ou a senha de um deles.', 'warning')
+            return render_template('auth/login.html')
+        emp = candidatos[0] if candidatos else None
+        if emp:
             tenant = Tenant.query.get(emp.tenant_id)
             if not tenant or not tenant.is_active:
                 flash('Sua assinatura está suspensa. Entre em contato com o suporte.', 'danger')
