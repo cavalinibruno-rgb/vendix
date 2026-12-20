@@ -869,7 +869,7 @@ def api_todos():
     psm = _build_parent_stock_map(rows)
     # Quantas unidades dá para vender (None = lanchonete, sem controle de estoque)
     from app.estoque import disponibilidade_lote
-    disp = (None if current_user.tenant and current_user.tenant.is_lanchonete
+    disp = (None if current_user.tenant and current_user.tenant.vende_sem_estoque
             else disponibilidade_lote(rows, tenant_id()))
     return jsonify([{
         'id': r.id, 'name': r.name,

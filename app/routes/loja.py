@@ -107,7 +107,7 @@ def api_produtos(slug):
     # Depósito: quanto dá para vender de cada item (lanchonete não controla estoque).
     # Não expõe o estoque real — só 'esgotado' e um teto para a quantidade.
     from app.estoque import disponibilidade_lote
-    disp = None if tenant.is_lanchonete else disponibilidade_lote(produtos, tenant.id)
+    disp = None if tenant.vende_sem_estoque else disponibilidade_lote(produtos, tenant.id)
 
     from app.combo_grupos import grupos_para_tela
     out = []

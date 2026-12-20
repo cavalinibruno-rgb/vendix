@@ -97,6 +97,11 @@ class Tenant(db.Model):
         return f'https://wa.me/{d}' if len(d) >= 12 else None
 
     @property
+    def vende_sem_estoque(self):
+        """Não bloqueia venda por falta de estoque (lanchonete, ou liberado pelo master)."""
+        return self.is_lanchonete or bool(self.get_settings().get('vender_sem_estoque'))
+
+    @property
     def preco_livre(self):
         """Dono pode alterar o preço do item no carrinho (ex.: revenda). Ligado só pelo master."""
         return bool(self.get_settings().get('preco_livre'))

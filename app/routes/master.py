@@ -365,6 +365,21 @@ def tenant_preco_livre(tenant_id):
     return redirect(url_for('master.dashboard'))
 
 
+@master_bp.route('/tenant/<int:tenant_id>/sem-estoque', methods=['POST'])
+@login_required
+@master_required
+def tenant_sem_estoque(tenant_id):
+    """Libera vender sem estoque (ex.: filial nova antes da contagem)."""
+    tenant = Tenant.query.get_or_404(tenant_id)
+    cfg = tenant.get_settings()
+    cfg['vender_sem_estoque'] = not bool(cfg.get('vender_sem_estoque'))
+    tenant.save_settings(cfg)
+    db.session.commit()
+    estado = 'LIBERADA' if cfg['vender_sem_estoque'] else 'bloqueada (normal)'
+    flash(f'Venda sem estoque {estado} para "{tenant.store_name}".', 'success')
+    return redirect(url_for('master.dashboard'))
+
+
 @master_bp.route('/tenant/<int:tenant_id>/adicionar-dias', methods=['POST'])
 @login_required
 @master_required

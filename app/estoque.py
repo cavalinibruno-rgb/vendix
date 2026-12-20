@@ -136,7 +136,7 @@ def faltas_estoque(tenant, itens):
     da mesma cerveja = 17 latas) e compara com o disponível. Retorna a lista de
     mensagens de falta — vazia quando dá para vender. Lanchonete não controla.
     """
-    if tenant is None or tenant.is_lanchonete:
+    if tenant is None or tenant.vende_sem_estoque:
         return []
     demanda = OrderedDict()     # id do estoque real -> [produto, unidades, nomes vendidos]
     for it in itens:
