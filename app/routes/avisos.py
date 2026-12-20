@@ -41,7 +41,7 @@ def aviso_pendente():
         t = getattr(current_user, 'tenant', None)
         if not t:
             return None
-        lidos = {a for (a,) in db.session.query(AvisoLido.aviso_id).filter_by(usuario=_usuario(), tenant_id=t.id)}
+        lidos = {a for (a,) in db.session.query(AvisoLido.aviso_id).filter_by(usuario=_usuario())}   # leitura vale para matriz e filiais
         for a in Aviso.query.filter_by(ativo=True).order_by(Aviso.criado_em).all():
             if a.id not in lidos and _alcanca(a, t):
                 return {'id': a.id, 'titulo': a.titulo, 'texto': a.texto}
