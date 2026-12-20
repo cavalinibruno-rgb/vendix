@@ -162,20 +162,9 @@ def cancelar(sale_id):
         flash('Informe o motivo do cancelamento.', 'danger')
         return redirect(url_for('entregas.index'))
 
-    from app.models.user import User
-    from app.models.vale import Employee
-    from werkzeug.security import check_password_hash
-    autenticado = False
-    nome_op = op_username
-    u = User.query.filter_by(username=op_username, tenant_id=tid()).first()
-    if u and u.check_password(op_password):
-        autenticado = True
-        nome_op = u.display_name or u.username
-    if not autenticado:
-        emp = Employee.query.filter_by(username=op_username, tenant_id=tid()).first()
-        if emp and emp.password_hash and check_password_hash(emp.password_hash, op_password):
-            autenticado = True
-            nome_op = emp.name
+    from app.auth_utils import autenticar_operador
+    nome_ok, autenticado = autenticar_operador(tid(), op_username, op_password)
+    nome_op = nome_ok if autenticado else op_username
 
     if not autenticado:
         flash('Usuário ou senha incorretos.', 'danger')
