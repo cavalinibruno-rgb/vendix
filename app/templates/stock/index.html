@@ -226,7 +226,7 @@
               </td>
               <td class="text-center fw-semibold">{{ m.quantity }}</td>
               <td class="text-center fw-bold" style="color:#c9a84c;">{{ m.estoque_apos if m.estoque_apos is not none else '—' }}</td>
-              <td class="text-muted" style="max-width:110px;">{{ m.motive or '—' }}</td>
+              <td class="text-muted" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;" title="{{ m.motive or '' }}">{{ m.motive or '—' }}</td>
               <td class="text-muted">{{ m.user_name or '—' }}</td>
               <td class="text-muted">{{ m.created_at.strftime('%d/%m %H:%M') }}</td>
             </tr>

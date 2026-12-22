@@ -288,6 +288,7 @@
       /* tabelas: rolagem horizontal no dedo, sem estourar a tela */
       .tbl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
       .main-content .table { white-space: nowrap; }
+      .main-content .table td[style*="max-width"], .main-content .table th[style*="max-width"] { overflow: hidden; text-overflow: ellipsis; }
       /* topbar: relógio e vencimento somem; seletor de loja encolhe */
       #relogioTopbar, .topbar-right .text-muted.small { display: none !important; }
       .topbar-right { gap: 8px; flex-shrink: 1; min-width: 0; }
