@@ -125,22 +125,51 @@ def login():
         # entra na loja do funcionário cuja senha confere.
         candidatos = [e for e in Employee.query.filter_by(username=login_input).order_by(Employee.id).all()
                       if e.check_password(password)]
+        ativos = [e for e in candidatos if (lambda t: t and t.is_active)(Tenant.query.get(e.tenant_id))]
+        candidatos = ativos or candidatos      # loja suspensa só entra na lista se for a única
         if len(candidatos) > 1:
-            flash('Existe mais de um funcionário com este usuário e esta senha em lojas diferentes. '
-                  'Peça ao dono da loja para trocar o usuário ou a senha de um deles.', 'warning')
-            return render_template('auth/login.html')
+            # Mesmo usuário e senha em mais de uma loja: pergunta em qual entrar
+            session['emp_escolha'] = [e.id for e in candidatos]
+            session['emp_remember'] = remember
+            session['emp_next'] = _safe_next(next_url)
+            return redirect(url_for('auth.escolher_loja'))
         emp = candidatos[0] if candidatos else None
         if emp:
-            tenant = Tenant.query.get(emp.tenant_id)
-            if not tenant or not tenant.is_active:
-                flash('Sua assinatura está suspensa. Entre em contato com o suporte.', 'danger')
-                return render_template('auth/login.html')
-            proxy = EmployeeLoginProxy(emp)
-            login_user(proxy, remember=remember)
-            return redirect(_safe_next(next_url) or url_for('cash.index'))
+            return _entrar_funcionario(emp, remember, _safe_next(next_url))
 
         flash('Usuário ou senha incorretos.', 'danger')
     return render_template('auth/login.html')
+
+
+def _entrar_funcionario(emp, remember, next_url):
+    tenant = Tenant.query.get(emp.tenant_id)
+    if not tenant or not tenant.is_active:
+        flash('Sua assinatura está suspensa. Entre em contato com o suporte.', 'danger')
+        return render_template('auth/login.html')
+    login_user(EmployeeLoginProxy(emp), remember=remember)
+    return redirect(next_url or url_for('cash.index'))
+
+
+@auth_bp.route('/login/escolher-loja', methods=['GET', 'POST'])
+def escolher_loja():
+    """Funcionário com o mesmo usuário/senha em mais de uma loja escolhe onde entrar."""
+    ids = session.get('emp_escolha') or []
+    if not ids:
+        return redirect(url_for('auth.login'))
+    emps = Employee.query.filter(Employee.id.in_(ids)).order_by(Employee.id).all()
+    if request.method == 'POST':
+        try:
+            escolhido = int(request.form.get('emp_id', 0))
+        except ValueError:
+            escolhido = 0
+        emp = next((e for e in emps if e.id == escolhido), None)   # só entre os que a senha conferiu
+        if emp:
+            remember = session.pop('emp_remember', False)
+            next_url = session.pop('emp_next', '')
+            session.pop('emp_escolha', None)
+            return _entrar_funcionario(emp, remember, next_url)
+    lojas = [(e, Tenant.query.get(e.tenant_id)) for e in emps]
+    return render_template('auth/escolher_loja.html', lojas=[(e, t) for e, t in lojas if t])
 
 
 @auth_bp.route('/verificar-2fa', methods=['GET', 'POST'])
