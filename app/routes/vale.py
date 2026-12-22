@@ -31,7 +31,9 @@ def index():
 
     motoboys = Motoboy.query.filter_by(tenant_id=tid(), active=True).order_by(Motoboy.name).all()
 
-    return render_template('vale/index.html',
+    lojas_empresa = current_user.tenant.lojas_da_empresa() if current_user.tenant else []
+    acesso = {e.id: sorted(acessos_do_grupo(e)) for e in employees if e.role == 'caixa'} if len(lojas_empresa) > 1 else {}
+    return render_template('vale/index.html', lojas_empresa=lojas_empresa, acesso=acesso,
         employees=employees, totais=totais, total_geral=total_geral,
         mes=mes, ano=ano, meses=meses, motoboys=motoboys,
         tem_filiais=len(current_user.tenant.lojas_da_empresa()) > 1 if current_user.tenant else False,
@@ -104,9 +106,70 @@ def funcionario_credenciais(emp_id):
         return redirect(url_for('vale.index'))
     e.username = username
     e.set_password(senha)
+    sincronizar_login(e)          # mesma senha nas outras lojas em que ele tem login
     db.session.commit()
     flash(f'Credenciais de "{e.name}" salvas.', 'success')
     return redirect(url_for('vale.index'))
+
+def acessos_do_grupo(e):
+    """{tenant_id: Employee} das cópias com login ativo do mesmo funcionário (inclui ele)."""
+    if not e.grupo_acesso:
+        return {e.tenant_id: e} if e.username and e.password_hash else {}
+    return {x.tenant_id: x for x in Employee.query.filter_by(grupo_acesso=e.grupo_acesso).all()
+            if x.username and x.password_hash}
+
+
+def sincronizar_login(e):
+    """Copia usuário e senha para as outras lojas onde o funcionário tem login ativo."""
+    for x in acessos_do_grupo(e).values():
+        if x.id != e.id:
+            x.username, x.password_hash = e.username, e.password_hash
+
+
+@vale_bp.route('/funcionario/<int:emp_id>/lojas', methods=['POST'])
+@login_required
+def funcionario_lojas(emp_id):
+    """Dono escolhe em quais lojas da empresa o funcionário tem login (mesmo usuário e senha)."""
+    if current_user.is_employee:
+        abort(403)
+    import uuid
+    e = Employee.query.filter_by(id=emp_id, tenant_id=tid(), role='caixa').first_or_404()
+    ativos = acessos_do_grupo(e)
+    fonte = e if (e.username and e.password_hash) else next(iter(ativos.values()), None)
+    if fonte is None:
+        flash('Crie primeiro o usuário e a senha deste funcionário.', 'danger')
+        return redirect(url_for('vale.index'))
+    lojas = {t.id: t for t in current_user.tenant.lojas_da_empresa()}
+    marcadas = {int(x) for x in request.form.getlist('lojas') if x.isdigit() and int(x) in lojas}
+    if not marcadas:
+        flash('Marque pelo menos uma loja.', 'danger')
+        return redirect(url_for('vale.index'))
+    if not e.grupo_acesso:
+        e.grupo_acesso = str(uuid.uuid4())
+    usuario, senha_hash = fonte.username, fonte.password_hash
+    copias = {x.tenant_id: x for x in Employee.query.filter_by(grupo_acesso=e.grupo_acesso).all()}
+    erros = []
+    for loja_id, loja in lojas.items():
+        x = copias.get(loja_id)
+        if loja_id in marcadas:
+            outro = Employee.query.filter(Employee.tenant_id == loja_id, Employee.username == usuario,
+                                          Employee.id != (x.id if x else 0)).first()
+            if outro:
+                erros.append(f'{loja.store_name} (já tem outro funcionário com o usuário "{usuario}")')
+                continue
+            if x is None:
+                x = Employee(tenant_id=loja_id, name=e.name, role='caixa', grupo_acesso=e.grupo_acesso)
+                db.session.add(x)
+            x.username, x.password_hash = usuario, senha_hash
+        elif x is not None:
+            x.username = x.password_hash = None          # tira o login; histórico (caixas, vales) fica
+    db.session.commit()
+    if erros:
+        flash('Não foi possível liberar em: ' + '; '.join(erros), 'warning')
+    nomes = [lojas[i].store_name for i in sorted(acessos_do_grupo(e)) if i in lojas]
+    flash(f'"{e.name}" tem login em: ' + (', '.join(nomes) if nomes else 'nenhuma loja') + '.', 'success')
+    return redirect(url_for('vale.index'))
+
 
 @vale_bp.route('/funcionario/<int:emp_id>/transferir', methods=['POST'])
 @login_required

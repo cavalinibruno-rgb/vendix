@@ -359,6 +359,8 @@ def alterar_senha():
         from app.models.vale import Employee
         emp = Employee.query.get(current_user._emp.id)
         emp.set_password(nova_senha)
+        from app.routes.vale import sincronizar_login
+        sincronizar_login(emp)
     else:
         current_user.password_hash = generate_password_hash(nova_senha)
     db.session.commit()

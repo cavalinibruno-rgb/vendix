@@ -11,6 +11,7 @@ class Employee(db.Model):
     username      = db.Column(db.String(64), nullable=True)
     password_hash = db.Column(db.String(256), nullable=True)
     pode_transferir = db.Column(db.Boolean, default=False)  # transferência de estoque entre lojas
+    grupo_acesso  = db.Column(db.String(36), nullable=True)  # mesmo funcionário com login em várias lojas da empresa
     created_at    = db.Column(db.DateTime, default=datetime.now)
     vales         = db.relationship('Vale', backref='employee', lazy=True, cascade='all, delete-orphan')
 

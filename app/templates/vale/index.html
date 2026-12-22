@@ -93,6 +93,13 @@
                           title="Definir acesso">
                     <i class="bi bi-key{{ '-fill' if e.username else '' }}"></i>
                   </button>
+                  {% if tem_filiais and not current_user.is_employee %}
+                  <button type="button" class="btn btn-sm {{ 'btn-info' if acesso.get(e.id, [])|length > 1 else 'btn-outline-secondary' }}"
+                          onclick='abrirLojas({{ e.id }}, {{ e.name|tojson }}, {{ acesso.get(e.id, [])|tojson }}, {{ "true" if (e.username or acesso.get(e.id)) else "false" }})'
+                          title="Lojas onde tem login ({{ acesso.get(e.id, [])|length }})">
+                    <i class="bi bi-shop"></i>
+                  </button>
+                  {% endif %}
                   {% if tem_filiais %}
                   <form method="post" action="{{ url_for('vale.funcionario_transferir', emp_id=e.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -234,6 +241,40 @@
   </div>
 </div>
 
+<!-- Modal Lojas com acesso -->
+{% if lojas_empresa|length > 1 %}
+<div class="modal fade" id="modalLojas" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="post" id="formLojas">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header py-2">
+          <h6 class="modal-title"><i class="bi bi-shop me-1"></i>Lojas com acesso</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small mb-3" id="lojasInfo"></p>
+          {% for l in lojas_empresa %}
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="lojas" value="{{ l.id }}" id="loja{{ l.id }}">
+            <label class="form-check-label" for="loja{{ l.id }}">
+              {{ l.store_name }} <span class="text-muted small">— {{ 'Filial' if l.matriz_id else 'Matriz' }}</span>
+            </label>
+          </div>
+          {% endfor %}
+          <p class="text-muted small mt-3 mb-0">Ele entra com o mesmo usuário e senha e escolhe a loja no login.
+            Caixas, vendas e vales continuam separados por loja. Para transferir, marque a loja nova e desmarque a antiga.</p>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="submit" class="btn btn-warning fw-semibold">Salvar</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <!-- Modal Lançar Vale -->
 <div class="modal fade" id="modalLancarVale" tabindex="-1">
   <div class="modal-dialog">
@@ -335,6 +376,16 @@ toggleAcessoFunc();
 document.getElementById('modalMotoboy').addEventListener('shown.bs.modal', function() {
   this.querySelector('input[name=name]').focus();
 });
+
+function abrirLojas(empId, nome, lojas, temLogin) {
+  if (!temLogin) { alert(`Crie primeiro o usuário e a senha de "${nome}" (botão da chave).`); return; }
+  const form = document.getElementById('formLojas');
+  form.action = `/vale/funcionario/${empId}/lojas`;
+  document.getElementById('lojasInfo').innerHTML = `Em quais lojas <b></b> pode entrar?`;
+  document.querySelector('#lojasInfo b').textContent = nome;
+  form.querySelectorAll('input[name=lojas]').forEach(c => { c.checked = lojas.includes(parseInt(c.value)); });
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalLojas')).show();
+}
 
 function abrirCredenciais(empId, nome, temAcesso) {
   const form = document.getElementById('formCredenciais');
