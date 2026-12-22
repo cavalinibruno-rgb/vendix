@@ -168,8 +168,13 @@ def escolher_loja():
             next_url = session.pop('emp_next', '')
             session.pop('emp_escolha', None)
             return _entrar_funcionario(emp, remember, next_url)
-    lojas = [(e, Tenant.query.get(e.tenant_id)) for e in emps]
-    return render_template('auth/escolher_loja.html', lojas=[(e, t) for e, t in lojas if t])
+    lojas = []
+    for e in emps:
+        t = Tenant.query.get(e.tenant_id)
+        if t:
+            lojas.append((e, t, Tenant.query.get(t.matriz_id) if t.matriz_id else None))
+    lojas.sort(key=lambda x: (x[1].matriz_id is not None, x[1].store_name))   # matriz primeiro
+    return render_template('auth/escolher_loja.html', lojas=lojas)
 
 
 @auth_bp.route('/verificar-2fa', methods=['GET', 'POST'])

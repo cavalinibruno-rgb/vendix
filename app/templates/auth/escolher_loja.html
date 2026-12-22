@@ -27,10 +27,15 @@
   {% endfor %}
   <form method="post" class="d-grid gap-2">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {% for e, t in lojas %}
+    {% for e, t, m in lojas %}
     <button type="submit" name="emp_id" value="{{ e.id }}" class="loja-btn">
-      <i class="bi bi-shop"></i>
-      <span>{{ t.store_name }}{% if t.matriz_id %} <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1" style="font-size:.7rem;">Filial</span>{% endif %}</span>
+      <i class="bi {{ 'bi-diagram-3' if m else 'bi-shop' }}"></i>
+      <span>
+        {{ t.store_name }}
+        <small class="d-block fw-normal text-muted" style="font-size:.8rem;">
+          {% if m %}Filial{% if m.store_name != t.store_name %} de {{ m.store_name }}{% endif %}{% else %}Loja matriz{% endif %}
+        </small>
+      </span>
     </button>
     {% endfor %}
   </form>
