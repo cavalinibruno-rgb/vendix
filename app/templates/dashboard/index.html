@@ -31,7 +31,7 @@
   </div>
 </div>
 {% if not current_user.is_master and not loja_caixa_aberto %}
-<div class="alert alert-warning d-flex align-items-center gap-2 mx-3 mt-2 mb-0 py-2">
+<div class="alert alert-warning d-flex align-items-center gap-2 mb-3 py-2">
   <i class="bi bi-shop fs-5"></i>
   <div class="flex-grow-1 small"><strong>Seu link de pedidos está fechado.</strong>
     Ele só fica online para os clientes quando há um <strong>caixa aberto</strong>. Abra o caixa para começar a receber pedidos pelo link.</div>
@@ -155,6 +155,10 @@
   .mv-row:hover .mv-barra { background:#60a5fa; }
   .mv-val { font-size:.85rem; white-space:nowrap; text-align:right; min-width:150px; }
   .mv-val b { font-weight:600; }
+  @media (max-width: 767.98px) {
+    .mv-row { grid-template-columns: 26px 1fr auto; grid-template-areas: "pos nome val" ". bar bar"; row-gap:4px; }
+    .mv-pos { grid-area:pos; } .mv-nome { grid-area:nome; } .mv-val { grid-area:val; min-width:0; } .mv-trilho { grid-area:bar; height:8px; }
+  }
 </style>
 <script>
 (function(){

@@ -286,7 +286,23 @@
       .sidebar-backdrop.show { display: block; }
 
       /* tabelas: rolagem horizontal no dedo, sem estourar a tela */
-      .main-content .table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+      .tbl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .main-content .table { white-space: nowrap; }
+      /* topbar: relógio e vencimento somem; seletor de loja encolhe */
+      #relogioTopbar, .topbar-right .text-muted.small { display: none !important; }
+      .topbar-right { gap: 8px; flex-shrink: 1; min-width: 0; }
+      .topbar-brand { flex: 1; min-width: 0; }
+      .topbar-brand .btn, .topbar-brand .dropdown-toggle { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .topbar-brand > span.ms-2 { min-width: 0; overflow: hidden; margin-left: 4px !important; }
+      .topbar-brand:has(.dropdown-toggle, .btn) .topbar-store-name { display: none; }
+      .topbar { padding: 8px 12px; }
+      /* entradas com 16px evitam zoom automático do iPhone */
+      .form-control, .form-select { font-size: 16px; }
+      .modal-dialog { margin: 8px; }
+      .nav-tabs, .nav-pills { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+      .nav-tabs .nav-link, .nav-pills .nav-link { white-space: nowrap; }
+      .main-content [style*="width:"]:not(.progress-bar):not(.mv-barra) { max-width: 100%; }
+      .btn-group { flex-wrap: wrap; }
 
       /* cabeçalhos de página: título e botões quebram linha em vez de estourar */
       .page-header { flex-wrap: wrap; gap: 10px; }
@@ -1076,6 +1092,11 @@ document.addEventListener('DOMContentLoaded', function() {
     if (icon) icon.className = dark ? 'bi bi-sun-fill' : 'bi bi-moon-fill';
   }
   (function() {
+    document.querySelectorAll('.main-content table.table').forEach(t => {
+      if (t.closest('.table-responsive, .tbl-scroll')) return;
+      const w = document.createElement('div'); w.className = 'tbl-scroll';
+      t.parentNode.insertBefore(w, t); w.appendChild(t);
+    });
     const el = document.getElementById('relogioTopbar');
     if (!el) return;
     function atualizar() {
