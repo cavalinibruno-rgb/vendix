@@ -31,10 +31,11 @@
     <button type="submit" name="emp_id" value="{{ e.id }}" class="loja-btn">
       <i class="bi {{ 'bi-diagram-3' if m else 'bi-shop' }}"></i>
       <span>
-        {{ t.store_name }}
-        <small class="d-block fw-normal text-muted" style="font-size:.8rem;">
-          {% if m %}Filial{% if m.store_name != t.store_name %} de {{ m.store_name }}{% endif %}{% else %}Loja matriz{% endif %}
-        </small>
+        {%- if m -%}
+          {{ t.store_name if m.store_name in t.store_name else m.store_name ~ ' - ' ~ t.store_name }} - Filial
+        {%- else -%}
+          {{ t.store_name }} - Matriz
+        {%- endif -%}
       </span>
     </button>
     {% endfor %}
