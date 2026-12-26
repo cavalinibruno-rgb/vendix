@@ -89,12 +89,18 @@ ipcMain.handle('get-printers', async () => {
 // ── Impressão RAW ESC/POS via PowerShell P/Invoke ────
 ipcMain.handle('print-raw', async (event, escposUrl, printerName) => {
   try {
-    // Busca bytes ESC/POS usando a sessão do Electron (inclui cookies Flask)
-    const response = await net.fetch(escposUrl);
-    if (!response.ok) {
-      return { ok: false, error: `Servidor retornou ${response.status} — verifique se está logado.` };
+    let buffer;
+    if (escposUrl.startsWith('data:')) {
+      // Notinha montada no próprio computador (sem internet): net.fetch não abre data:
+      buffer = Buffer.from(escposUrl.slice(escposUrl.indexOf(',') + 1), 'base64');
+    } else {
+      // Busca bytes ESC/POS usando a sessão do Electron (inclui cookies Flask)
+      const response = await net.fetch(escposUrl);
+      if (!response.ok) {
+        return { ok: false, error: `Servidor retornou ${response.status} — verifique se está logado.` };
+      }
+      buffer = Buffer.from(await response.arrayBuffer());
     }
-    const buffer = Buffer.from(await response.arrayBuffer());
 
     // Salva em arquivo temporário
     const tmpFile = path.join(os.tmpdir(), `vendix_${Date.now()}.bin`);
