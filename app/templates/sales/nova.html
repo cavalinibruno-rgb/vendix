@@ -895,17 +895,6 @@
   </div>
 </div>
 
-<!-- Modal seleção de impressora -->
-<div class="modal fade" id="modalImpressora" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-  <div class="modal-dialog modal-sm">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h6 class="modal-title"><i class="bi bi-printer me-2"></i>Selecione a Impressora Térmica</h6>
-      </div>
-      <div class="modal-body p-2" id="listaImpressoras"></div>
-    </div>
-  </div>
-</div>
 {% endblock %}
 
 {% block scripts %}
@@ -2148,11 +2137,7 @@ function finalizarVenda() {
 // ── Depois da venda: imprime sozinho ou pergunta (Configurações → Impressão automática) ──
 const PRINT_AUTO = {{ 'true' if current_user.tenant.print_auto_pdv else 'false' }};
 async function imprimirVenda(saleId) {
-  const printer   = await getPrinterSelecionada();
-  const escposUrl = `${window.location.origin}/vendas/${saleId}/escpos`;
-  window.electronAPI.printRaw(escposUrl, printer)
-    .then(r => { if (r && !r.ok) alert('Erro na impressão:\n' + r.error); })
-    .catch(e => console.error('[print]', e));
+  await vxImpressora.imprimir(`${window.location.origin}/vendas/${saleId}/escpos`);
 }
 function posVenda(saleId) {
   const url = `${window.location.origin}/vendas/${saleId}/comprovante`;
@@ -2467,7 +2452,7 @@ function imprimirFiadoOffline(nome, valor, forma, obs) {
   if (obs) t += ('Obs: ' + obs).slice(0, W) + '\n';
   t += sep() + ctr('Obrigado!') + '\n\n\n\n' + GS + 'V\x01';
   let bin = ''; _escposBytes(t).forEach(b => { bin += String.fromCharCode(b); });
-  window.electronAPI.printRaw('data:application/octet-stream;base64,' + btoa(bin), printer).catch(e => console.error('[print fiado]', e));
+  vxImpressora.imprimir('data:application/octet-stream;base64,' + btoa(bin));
 }
 
 function enviarVenda(payload, ms) {
@@ -2660,9 +2645,7 @@ async function imprimirOffline(payload, itens, total, cli) {
   t += sep() + ctr('Obrigado pela preferencia!') + '\n\n\n\n' + GS + 'V\x01';
   const bytes = _escposBytes(t);
   let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
-  window.electronAPI.printRaw('data:application/octet-stream;base64,' + btoa(bin), printer)
-    .then(r => { if (r && !r.ok) console.error('[print offline]', r.error); })
-    .catch(e => console.error('[print offline]', e));
+  vxImpressora.imprimir('data:application/octet-stream;base64,' + btoa(bin));
 }
 
 // Guarda esta tela para abrir sem internet (só esta tela; o resto do sistema não é afetado)
@@ -2713,36 +2696,6 @@ function limparVenda() {
   } catch(e) {
     console.error('[limparVenda]', e);
   }
-}
-
-// ── Seleção de impressora térmica (Electron) ──────────
-function getPrinterSelecionada() {
-  return new Promise(async (resolve) => {
-    const salva = localStorage.getItem('vendix_printer');
-    if (salva) return resolve(salva);
-    if (!window.electronAPI || !window.electronAPI.getPrinters) return resolve(null);
-
-    let impressoras = [];
-    try { impressoras = await window.electronAPI.getPrinters(); } catch(e) {}
-    if (!impressoras || !impressoras.length) return resolve(null);
-
-    const lista = document.getElementById('listaImpressoras');
-    lista.innerHTML = '';
-    impressoras.forEach(nome => {
-      const btn = document.createElement('button');
-      btn.className = 'btn btn-outline-secondary w-100 text-start mb-1';
-      btn.innerHTML = `<i class="bi bi-printer me-2"></i>${nome}`;
-      btn.onclick = () => {
-        localStorage.setItem('vendix_printer', nome); if (window.vendixOffline && window.vendixOffline.config) window.vendixOffline.config({ printer: nome }).catch(() => {});
-        bootstrap.Modal.getInstance(document.getElementById('modalImpressora')).hide();
-        resolve(nome);
-      };
-      lista.appendChild(btn);
-    });
-
-    const modal = new bootstrap.Modal(document.getElementById('modalImpressora'));
-    modal.show();
-  });
 }
 
 // ── Util ──────────────────────────────────────────────

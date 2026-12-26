@@ -1,27 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Conta de {{ cliente.name }} – Vendix<script>
-async function imprimirRecibo(pid) {
-  if (window.electronAPI && window.electronAPI.printRaw) {
-    let printer = localStorage.getItem('vendix_printer');
-    if (!printer && window.electronAPI.getPrinters) {
-      try { const ps = await window.electronAPI.getPrinters(); if (ps && ps.length) printer = ps[0]; } catch (_) {}
-    }
-    if (printer) {
-      window.electronAPI.printRaw(`${window.location.origin}/conta/pagamento/${pid}/escpos`, printer)
-        .catch(err => console.error('[recibo fiado]', err));
-      return;
-    }
-  }
-  window.open(`/conta/pagamento/${pid}/imprimir`, '_blank');
-}
-(function () {
-  const u = new URL(location.href), pid = u.searchParams.get('imprimir');
-  if (!pid) return;
-  u.searchParams.delete('imprimir'); history.replaceState(null, '', u);  // F5 não reimprime
-  imprimirRecibo(pid);
-})();
-</script>
-{% endblock %}
+{% block title %}Conta de {{ cliente.name }} – Vendix{% endblock %}
 
 {% block content %}
 <div class="page-header d-flex align-items-center gap-3">
@@ -183,4 +161,22 @@ async function imprimirRecibo(pid) {
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function imprimirRecibo(pid) {
+  if (window.electronAPI && window.electronAPI.printRaw) {
+    vxImpressora.imprimir(`${window.location.origin}/conta/pagamento/${pid}/escpos`);
+    return;
+  }
+  window.open(`/conta/pagamento/${pid}/imprimir`, '_blank');
+}
+(function () {
+  const u = new URL(location.href), pid = u.searchParams.get('imprimir');
+  if (!pid) return;
+  u.searchParams.delete('imprimir'); history.replaceState(null, '', u);  // F5 não reimprime
+  imprimirRecibo(pid);
+})();
+</script>
 {% endblock %}

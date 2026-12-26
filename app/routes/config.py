@@ -366,3 +366,12 @@ def alterar_senha():
     db.session.commit()
     flash('Senha alterada com sucesso!', 'success')
     return redirect(url_for('config.index'))
+
+
+@config_bp.route('/teste-impressao')
+@login_required
+def teste_impressao():
+    """Notinha curta (ESC/POS) para conferir a impressora escolhida no computador."""
+    from flask import Response
+    txt = b'\x1b@\x1ba\x01VENDIX\nTeste de impressao\nImpressora funcionando\n\n\n\n\n\x1dV\x01'
+    return Response(txt, mimetype='application/octet-stream')

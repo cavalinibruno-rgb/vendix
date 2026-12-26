@@ -342,22 +342,7 @@ async function imprimirFechamento() {
     alert('A impressão térmica está disponível apenas no aplicativo Vendix instalado.');
     return;
   }
-  let printer = localStorage.getItem('vendix_printer');
-  if (!printer && window.electronAPI.getPrinters) {
-    try {
-      const ps = await window.electronAPI.getPrinters();
-      if (ps && ps.length) printer = ps[0];
-    } catch (e) {}
-  }
-  if (!printer) {
-    alert('Nenhuma impressora encontrada. Selecione a impressora fazendo uma venda primeiro.');
-    return;
-  }
-  const url = `${window.location.origin}/caixa/{{ caixa.id }}/escpos`;
-  // Não bloqueia a UI: imprime em segundo plano
-  window.electronAPI.printRaw(url, printer)
-    .then(r => { if (r && !r.ok) alert('Erro na impressão:\n' + r.error); })
-    .catch(e => console.error('[imprimir fechamento]', e));
+  vxImpressora.imprimir(`${window.location.origin}/caixa/{{ caixa.id }}/escpos`);
 }
 </script>
 {% endblock %}

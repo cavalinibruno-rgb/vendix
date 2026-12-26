@@ -29,6 +29,7 @@
   {% set _vmu = vendix_meta_usuario() %}{% if _vmu %}<meta name="vendix-usuario" content="{{ _vmu|tojson|forceescape }}">
   <script src="{{ url_for('static', filename='vendix-sync.js') }}" defer></script>{% endif %}
   {% if current_user.is_authenticated and not current_user.is_master %}
+  {% include '_impressora.html' %}
   <script>
   // Avisos do master: na abertura da tela e, depois, a cada 2 minutos (aparece sem o cliente mexer)
   (function () {
@@ -489,6 +490,7 @@
             {% if not current_user.is_employee %}
             <li><a class="dropdown-item" href="{{ url_for('assinatura.index') }}">Assinatura</a></li>
             {% endif %}
+            <li class="vx-so-programa d-none"><button class="dropdown-item" type="button" onclick="vxImpressora.escolher()"><i class="bi bi-printer me-1"></i>Trocar impressora</button></li>
             <li><button class="dropdown-item" type="button" onclick="toggleTheme()">Alternar tema claro/escuro</button></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}">Sair</a></li>
@@ -675,6 +677,9 @@
       <span class="text-muted small">Vence: {{ tenant.expires_at.strftime('%d/%m/%Y') }}</span>
       {% endif %}
     {% endif %}
+    <button class="btn-theme vx-so-programa d-none" type="button" onclick="vxImpressora.escolher()" title="Trocar impressora" aria-label="Trocar impressora">
+      <i class="bi bi-printer"></i>
+    </button>
     <button class="btn-theme" id="btnTheme" onclick="toggleTheme()" title="Alternar tema">
       <i class="bi bi-moon-fill" id="themeIcon"></i>
     </button>
@@ -905,11 +910,8 @@ document.addEventListener('DOMContentLoaded', function() {
           bootstrap.Modal.getInstance(document.getElementById('modalNovoPedido')).hide();
           if (d.sale_id && PRINT_AUTO_PEDIDO) {
             if (window.electronAPI && window.electronAPI.printRaw) {
-              const printer = localStorage.getItem('vendix_printer');
-              if (printer) {
-                window.electronAPI.printRaw(`${window.location.origin}/vendas/${d.sale_id}/escpos`, printer)
-                  .catch(e => console.error('[print pedido]', e));
-              }
+              // computador sem impressora escolhida continua sem imprimir (não pergunta a cada pedido)
+              if (vxImpressora.atual()) vxImpressora.imprimir(`${window.location.origin}/vendas/${d.sale_id}/escpos`);
             } else {
               window.open(`/vendas/${d.sale_id}/comprovante?autoprint=1`, '_blank');
             }

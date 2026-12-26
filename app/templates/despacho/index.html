@@ -303,15 +303,7 @@ function cancelarEntrega(saleId, num) {
 async function reimprimirComprovante(saleId) {
   const url = `${window.location.origin}/vendas/${saleId}/escpos`;
   if (window.electronAPI && window.electronAPI.printRaw) {
-    let printer = localStorage.getItem('vendix_printer');
-    if (!printer && window.electronAPI.getPrinters) {
-      try { const ps = await window.electronAPI.getPrinters(); if (ps && ps.length) printer = ps[0]; } catch(e) {}
-    }
-    if (!printer) { alert('Nenhuma impressora encontrada para reimprimir a via.'); return; }
-    try {
-      const r = await window.electronAPI.printRaw(url, printer);
-      if (r && !r.ok) alert('Erro ao imprimir nova via:\n' + r.error);
-    } catch(e) { console.error('[reimprimir]', e); }
+    await vxImpressora.imprimir(url);
   } else {
     window.open(`${window.location.origin}/vendas/${saleId}/comprovante?autoprint=1`, '_blank');
   }

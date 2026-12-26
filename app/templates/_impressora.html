@@ -1,0 +1,86 @@
+<script>
+/* Impressora térmica DESTE computador (programa Vendix instalado).
+   Tudo que imprime passa por aqui: se a impressora guardada foi trocada, pergunta a nova;
+   se o Windows não aceitou a impressão, avisa e oferece a troca. */
+window.vxImpressora = (function () {
+  const CHAVE = 'vendix_printer', api = window.electronAPI;
+  const tem = !!(api && api.printRaw);
+  const atual = () => localStorage.getItem(CHAVE) || '';
+  let aberta = null;   // só uma janela por vez
+
+  function guardar(nome) {
+    localStorage.setItem(CHAVE, nome);
+    if (window.vendixOffline && window.vendixOffline.config) window.vendixOffline.config({ printer: nome }).catch(() => {});
+    document.dispatchEvent(new CustomEvent('vx-impressora', { detail: nome }));
+  }
+  // null = não deu para consultar (ex.: impressora de rede demorando): aí não atrapalha a impressão
+  function listar() {
+    if (!api.getPrinters) return Promise.resolve(null);
+    return Promise.race([
+      api.getPrinters().then(l => (l && l.length ? l : null)).catch(() => null),
+      new Promise(r => setTimeout(() => r(null), 4000)),
+    ]);
+  }
+  function escolher(motivo) {
+    if (!tem) return Promise.resolve(null);
+    if (aberta) return aberta;
+    aberta = new Promise(async resolve => {
+      const lista = await listar();
+      const fundo = document.createElement('div');
+      fundo.id = 'vxImpressoraJanela';
+      fundo.setAttribute('role', 'dialog'); fundo.setAttribute('aria-modal', 'true'); fundo.setAttribute('aria-label', 'Escolher impressora');
+      fundo.style.cssText = 'position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+      const cx = document.createElement('div');
+      cx.className = 'card'; cx.style.cssText = 'width:100%;max-width:400px;max-height:85vh;overflow:auto';
+      cx.innerHTML = '<div class="card-header py-2 fw-semibold"><i class="bi bi-printer me-2"></i>Escolha a impressora térmica</div>'
+        + '<div class="card-body p-3"><div class="small mb-2 vx-motivo"></div><div class="vx-lista"></div>'
+        + '<button type="button" class="btn btn-link w-100 mt-1 vx-fechar">Agora não</button></div>';
+      cx.querySelector('.vx-motivo').textContent = lista ? (motivo || 'Ela fica guardada neste computador.')
+        : 'Nenhuma impressora encontrada. Confira se ela está instalada no Windows e tente de novo.';
+      const fim = nome => { fundo.remove(); aberta = null; if (nome) guardar(nome); resolve(nome || null); };
+      (lista || []).forEach(nome => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn w-100 text-start mb-1 ' + (nome === atual() ? 'btn-warning' : 'btn-outline-secondary');
+        b.textContent = nome + (nome === atual() ? '  (em uso)' : '');
+        b.onclick = () => fim(nome);
+        cx.querySelector('.vx-lista').appendChild(b);
+      });
+      cx.querySelector('.vx-fechar').onclick = () => fim(null);
+      fundo.appendChild(cx); document.body.appendChild(fundo);
+    });
+    return aberta;
+  }
+  // Devolve a impressora pronta para usar (pergunta se nunca escolheu ou se a guardada não existe mais)
+  async function garantir() {
+    if (!tem) return null;
+    const nome = atual();
+    if (!nome) return escolher();
+    const lista = await listar();
+    if (!lista || lista.includes(nome)) return nome;
+    return escolher('A impressora "' + nome + '" não está mais neste computador. Escolha a nova:');
+  }
+  async function imprimir(url) {
+    const nome = await garantir();
+    if (!nome) return false;
+    let r;
+    try { r = await api.printRaw(url, nome); } catch (e) { r = { ok: false, error: e.message }; }
+    // Programa até a 1.0.6 não imprime notinha montada sem internet: não enche a tela de aviso a cada venda
+    if (r && !r.ok && url.startsWith('data:') && /ERR_INVALID_ARGUMENT/.test(r.error)) { console.error('[print offline]', r.error); return false; }
+    if (r && !r.ok) { alert('Erro na impressão:\n' + r.error); return false; }
+    // O programa responde "OK:<bytes>": zero = o Windows não aceitou a impressão
+    if (r && /^OK:0$/.test(String(r.written || '').trim())) {
+      const nova = await escolher('Não foi possível imprimir em "' + nome + '". Confira se ela está ligada ou escolha outra:');
+      if (nova && nova !== nome) return imprimir(url);
+      return false;
+    }
+    return true;
+  }
+  const teste = () => imprimir(location.origin + '/configuracoes/teste-impressao');
+  return { tem, atual, escolher, garantir, imprimir, teste };
+})();
+// Itens de menu só aparecem no programa instalado
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.vxImpressora.tem) document.querySelectorAll('.vx-so-programa').forEach(e => e.classList.remove('d-none'));
+});
+</script>

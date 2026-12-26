@@ -188,13 +188,7 @@
 
 async function imprimirVenda(saleId) {
   if (window.electronAPI && window.electronAPI.printRaw) {
-    const printer = localStorage.getItem('vendix_printer');
-    if (!printer) { alert('Nenhuma impressora selecionada. Finalize uma venda primeiro para configurar a impressora.'); return; }
-    const escposUrl = `${window.location.origin}/vendas/${saleId}/escpos`;
-    // Não bloqueia a UI: imprime em segundo plano
-    window.electronAPI.printRaw(escposUrl, printer)
-      .then(r => { if (r && !r.ok) console.error('[imprimir]', r.error); })
-      .catch(e => console.error('[imprimir]', e));
+    vxImpressora.imprimir(`${window.location.origin}/vendas/${saleId}/escpos`);
   } else {
     window.open(`/vendas/${saleId}/comprovante?autoprint=1`, '_blank');
   }

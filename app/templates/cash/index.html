@@ -331,10 +331,7 @@ function setModo(modo) {
       if (!d.ok) { alert(d.error || 'Erro ao registrar retirada.'); if (btn) btn.disabled = false; return; }
       // Imprime o comprovante em segundo plano (padrão térmico: sem await bloqueante)
       if (window.electronAPI && window.electronAPI.printRaw) {
-        let printer = localStorage.getItem('vendix_printer');
-        if (!printer && window.electronAPI.getPrinters) {
-          try { const ps = await window.electronAPI.getPrinters(); if (ps && ps.length) printer = ps[0]; } catch (_) {}
-        }
+        const printer = await vxImpressora.garantir();   // espera a escolha: a página recarrega logo abaixo
         if (printer) {
           window.electronAPI.printRaw(`${window.location.origin}/caixa/retirada/${d.id}/escpos`, printer)
             .catch(err => console.error('[retirada print]', err));
