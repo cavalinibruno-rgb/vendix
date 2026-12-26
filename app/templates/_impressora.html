@@ -7,6 +7,7 @@ window.vxImpressora = (function () {
   const tem = !!(api && api.printRaw);
   const atual = () => localStorage.getItem(CHAVE) || '';
   let aberta = null;   // só uma janela por vez
+  let calarAte = 0;    // "Agora não" na notinha parada: não pergunta de novo por 30 minutos
 
   function guardar(nome) {
     localStorage.setItem(CHAVE, nome);
@@ -73,6 +74,15 @@ window.vxImpressora = (function () {
       const nova = await escolher('Não foi possível imprimir em "' + nome + '". Confira se ela está ligada ou escolha outra:');
       if (nova && nova !== nome) return imprimir(url);
       return false;
+    }
+    // Programa 1.0.7+: o Windows aceitou, mas a notinha ficou parada na fila
+    if (r && r.parada > 0 && Date.now() > calarAte) {
+      const nova = await escolher('A notinha ficou parada na fila da "' + nome + '". Se ela está desligada ou sem papel, resolva e toque em Agora não. Se você trocou de impressora, escolha a nova:');
+      if (nova && nova !== nome) {
+        if (api.cancelarImpressao) await api.cancelarImpressao(nome, r.parada).catch(() => {});
+        return imprimir(url);
+      }
+      calarAte = Date.now() + 30 * 60000;
     }
     return true;
   }

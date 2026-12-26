@@ -86,6 +86,16 @@ ipcMain.handle('get-printers', async () => {
   }
 });
 
+// ── Apaga da fila uma notinha que ficou parada (para não sair repetida depois) ──
+ipcMain.handle('cancelar-impressao', async (event, printerName, job) => {
+  const n = parseInt(job, 10);
+  if (!(n > 0)) return false;
+  const nome = Buffer.from(String(printerName), 'utf8').toString('base64');
+  const cmd = `$n=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${nome}')); Remove-PrintJob -PrinterName $n -ID ${n} -ErrorAction Stop`;
+  return new Promise(resolve => execFile('powershell',
+    ['-NoProfile', '-NonInteractive', '-Command', cmd], { timeout: 15000, windowsHide: true }, err => resolve(!err)));
+});
+
 // ── Impressão RAW ESC/POS via PowerShell P/Invoke ────
 ipcMain.handle('print-raw', async (event, escposUrl, printerName) => {
   try {
@@ -105,8 +115,7 @@ ipcMain.handle('print-raw', async (event, escposUrl, printerName) => {
     // Salva em arquivo temporário
     const tmpFile = path.join(os.tmpdir(), `vendix_${Date.now()}.bin`);
     fs.writeFileSync(tmpFile, buffer);
-    const tmpEscaped = tmpFile.replace(/\\/g, '\\\\');
-    const printerEscaped = printerName.replace(/"/g, '\\"').replace(/'/g, "''");
+    const aspas = t => String(t).replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&");   // texto entre aspas simples do PowerShell
 
     // Envia RAW para a impressora via P/Invoke (igual ao win32print do Windows)
     const ps = `
@@ -114,12 +123,12 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public class RawPrinter {
-    [DllImport("winspool.Drv", EntryPoint="OpenPrinterA", SetLastError=true, CharSet=CharSet.Ansi)]
+    [DllImport("winspool.Drv", EntryPoint="OpenPrinterW", SetLastError=true, CharSet=CharSet.Unicode)]
     public static extern bool OpenPrinter(string sz, out IntPtr hP, IntPtr pd);
     [DllImport("winspool.Drv", EntryPoint="ClosePrinter")]
     public static extern bool ClosePrinter(IntPtr hP);
     [DllImport("winspool.Drv", EntryPoint="StartDocPrinterA", SetLastError=true, CharSet=CharSet.Ansi)]
-    public static extern bool StartDocPrinter(IntPtr hP, Int32 level, [In, MarshalAs(UnmanagedType.LPStruct)] DocInfo di);
+    public static extern int StartDocPrinter(IntPtr hP, Int32 level, [In, MarshalAs(UnmanagedType.LPStruct)] DocInfo di);
     [DllImport("winspool.Drv", EntryPoint="EndDocPrinter")]
     public static extern bool EndDocPrinter(IntPtr hP);
     [DllImport("winspool.Drv", EntryPoint="StartPagePrinter")]
@@ -128,6 +137,16 @@ public class RawPrinter {
     public static extern bool EndPagePrinter(IntPtr hP);
     [DllImport("winspool.Drv", EntryPoint="WritePrinter", SetLastError=true)]
     public static extern bool WritePrinter(IntPtr hP, IntPtr pBytes, Int32 dwCount, out Int32 dwWritten);
+    [DllImport("winspool.Drv", EntryPoint="GetJobW", SetLastError=true)]
+    public static extern bool GetJob(IntPtr hP, int job, int level, IntPtr buf, int tam, out int precisa);
+    // Situacao da notinha na fila: -1 = ja saiu da fila (impressa)
+    public static int Situacao(IntPtr hP, int job) {
+        int n; GetJob(hP, job, 1, IntPtr.Zero, 0, out n);
+        if (n <= 0) return -1;
+        IntPtr b = Marshal.AllocHGlobal(n);
+        try { return GetJob(hP, job, 1, b, n, out n) ? Marshal.ReadInt32(b, IntPtr.Size * 7) : -1; }
+        finally { Marshal.FreeHGlobal(b); }
+    }
     [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)]
     public class DocInfo {
         [MarshalAs(UnmanagedType.LPStr)] public string pDocName;
@@ -137,13 +156,13 @@ public class RawPrinter {
 }
 "@ -ErrorAction Stop
 
-$bytes = [System.IO.File]::ReadAllBytes("${tmpEscaped}")
+$bytes = [System.IO.File]::ReadAllBytes('${aspas(tmpFile)}')
 $hP = [IntPtr]::Zero
-[RawPrinter]::OpenPrinter("${printerEscaped}", [ref]$hP, [IntPtr]::Zero) | Out-Null
+[RawPrinter]::OpenPrinter('${aspas(printerName)}', [ref]$hP, [IntPtr]::Zero) | Out-Null
 $di = New-Object RawPrinter+DocInfo
 $di.pDocName = "Vendix"
 $di.pDataType = "RAW"
-[RawPrinter]::StartDocPrinter($hP, 1, $di) | Out-Null
+$job = [RawPrinter]::StartDocPrinter($hP, 1, $di)
 [RawPrinter]::StartPagePrinter($hP) | Out-Null
 $ptr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
 [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $ptr, $bytes.Length)
@@ -152,23 +171,39 @@ $written = 0
 [System.Runtime.InteropServices.Marshal]::FreeHGlobal($ptr)
 [RawPrinter]::EndPagePrinter($hP) | Out-Null
 [RawPrinter]::EndDocPrinter($hP) | Out-Null
+# Acompanha a fila: se a notinha nao sai, provavelmente a impressora foi trocada ou esta desligada
+$parada = 0
+if ($job -gt 0 -and $written -gt 0) {
+  $ini = [Diagnostics.Stopwatch]::StartNew()
+  while ($true) {
+    $st = [RawPrinter]::Situacao($hP, $job)
+    if ($st -eq -1 -or ($st -band 0x1184)) { break }       # saiu da fila, impressa ou sendo apagada
+    $seg = $ini.Elapsed.TotalSeconds
+    # imprimindo sem erro (0x10): impressora lenta, espera mais
+    $limite = if (($st -band 0x10) -and -not ($st -band 0x662)) { 25 } else { 8 }
+    if ($seg -ge $limite) { $parada = $job; break }
+    Start-Sleep -Milliseconds 300
+  }
+}
 [RawPrinter]::ClosePrinter($hP) | Out-Null
 Write-Output "OK:$written"
+Write-Output "PARADA:$parada"
 `;
     // Execução ASSÍNCRONA via arquivo .ps1: não bloqueia o processo principal
     // do Electron (execSync congelava a UI) e preserva as quebras de linha do
     // here-string (achatar em uma linha quebrava o "@"..."@").
     const psFile = path.join(os.tmpdir(), `vendix_print_${Date.now()}.ps1`);
-    fs.writeFileSync(psFile, ps, 'utf8');
+    fs.writeFileSync(psFile, '\ufeff' + ps, 'utf8');   // BOM: sem ele o PowerShell estraga nome com acento
     const result = await new Promise((resolve, reject) => {
       execFile('powershell',
         ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', psFile],
-        { timeout: 15000, windowsHide: true, maxBuffer: 1024 * 1024 },
+        { timeout: 45000, windowsHide: true, maxBuffer: 1024 * 1024 },
         (err, stdout) => err ? reject(err) : resolve((stdout || '').toString().trim()));
     });
     try { fs.unlinkSync(tmpFile); } catch (_) {}
     try { fs.unlinkSync(psFile); } catch (_) {}
-    return { ok: true, written: result };
+    const parada = parseInt((/PARADA:(\d+)/.exec(result) || [])[1] || '0', 10);
+    return { ok: true, written: (/OK:\d+/.exec(result) || [''])[0], parada };
   } catch (e) {
     return { ok: false, error: e.message };
   }

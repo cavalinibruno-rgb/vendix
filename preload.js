@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Usado pelo PDV
   getPrinters: () => ipcRenderer.invoke('get-printers'),
   printRaw:    (url, printer) => ipcRenderer.invoke('print-raw', url, printer),
+  cancelarImpressao: (printer, job) => ipcRenderer.invoke('cancelar-impressao', printer, job),
 });
 
 // ── Login sem internet ─────────────────────────────────
